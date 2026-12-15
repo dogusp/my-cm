@@ -1,0 +1,43 @@
+---
+name: testing
+description: How my-cm is tested: unit, integration, property and fuzz tests, live tests against containerised test servers (SSH, RDP, VNC), and running the app. Read before claiming anything works and before every commit.
+---
+
+# Testing
+
+Nothing is "done" until it ran. Report real results, with output when something fails.
+
+## Layers
+| Layer | What | Command |
+| --- | --- | --- |
+| Unit | each crate's logic, no network, no UI toolkit | `cargo test --workspace` |
+| Integration | crates together, protocol code against in-process fakes | `cargo test --workspace` |
+| Property | invariants with random input (`proptest`) | part of `cargo test`; more cases with `PROPTEST_CASES=10000` |
+| Fuzz | parsers of untrusted input (`cargo fuzz`) | `cargo +nightly fuzz run <target> -- -max_total_time=120` |
+| Live | real servers in local containers (OpenSSH, xrdp, a VNC server…) | `MY_CM_LIVE=1 cargo test --workspace -- --ignored --test-threads=1` |
+| App | the window, run and used | `cargo run` on GNOME and KDE Plasma |
+
+Before every commit: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+`cargo test --workspace`. When `.claude/hooks/` changed:
+`python3 -I -m unittest discover -s .claude/hooks -p 'test_*.py'`.
+
+## Live tests
+Live tests are not optional: a change to a protocol is done only after they ran green.
+
+- Marked `#[ignore]` and gated on `MY_CM_LIVE=1`, so public CI and contributors without the
+  containers skip them. That is the only skipping there is.
+- The servers run in rootless containers (podman) started by a script in `tools/`, with throwaway
+  keys and passwords generated at start; nothing about the owner's real machines is used or written
+  down. The script and its images are part of the repository; CI runs them too where it can.
+- Each server is also run hostile on purpose: a changed host key, a wrong certificate, a dropped
+  connection, a server that floods escape sequences or never answers.
+- They clean up the containers they start and tolerate leftovers from a crashed run.
+
+## Running the app
+Build and run it on the owner's Fedora machine, on GNOME and KDE Plasma (Wayland first, X11 when
+the change touches windows or input). Exercise the changed screens with mouse and keyboard, in
+light and dark, and say where it ran. Screenshots go to a scratch folder, not the repository.
+
+## Never
+Never weaken an assertion or ignore a test to make it pass; fix the cause. Never test against the
+owner's real servers or with real credentials.

@@ -1,0 +1,136 @@
+# my-cm
+
+The owner's own connection manager **for Linux, and only Linux**, written in Rust: one window that
+keeps the owner's remote connections (SSH, RDP, VNC and more) in folders, opens them in tabs, and
+keeps their credentials safe. The kind of tool Remote Desktop Manager, Royal TS and mRemoteNG are on
+Windows, native on Linux and the same on every distribution and desktop. It stands on its own: no
+code is shared with the owner's other projects.
+
+Read `docs/ARCHITECTURE.md` and `docs/ROADMAP.md` before any work: they are the plan. **They do not
+exist yet** (2026-12-16): the direction is approved ("Design decisions" below) and M0 writes
+them. Until they are written, no product code goes in.
+
+## Hard rules
+
+- **Never leak a credential.** Every change is judged by this first: passwords, private keys,
+  passphrases and tokens live only in the vault or the Secret Service; never in plain files, logs,
+  command lines, environment variables of child processes, crash dumps, test fixtures or commits.
+  The `credential-safety` skill has the invariants.
+- **The remote side is untrusted.** A server, its banner, its terminal output, its clipboard, its
+  file names and an imported connection file may all be written by an attacker (the
+  `untrusted-remote` skill). Host keys and certificates are verified, never accepted silently.
+- **Everything is written in English**: code, comments, docstrings and rustdoc, file names, docs,
+  test names, log and error messages, commit messages, design mock-ups, and the app itself: its
+  interface is English only, with no translations (as in the owner's other projects, 2026-12-15).
+- **Free and open source, forever**: GPL-3.0-or-later. No paid tier, no paid features, no ads, no
+  telemetry, no server of ours. Never add anything that phones home.
+- **Linux only.** No Windows or macOS code, packages, CI jobs or plans; nothing in the design gives
+  way for them.
+- **The same product on every desktop.** No dependency on KDE, GNOME or any desktop: no desktop
+  styles, no KDE Frameworks. Our own controls draw everything; fonts are bundled. Only freedesktop
+  standards and portals (notifications, Secret Service, file chooser, light/dark preference).
+  Wayland first, X11 too.
+- **The boundary.** All logic and state live in Rust (`crates/`); the interface only draws and
+  reports input.
+- **The repository is public** on GitHub (the owner, 2026-12-16). Nothing private goes in: no
+  real host names, IPs, user names, connection files, keys or credentials, not even in tests or
+  screenshots. Check the diff before every commit. The
+  commit email is the GitHub noreply address (set in this repo's config).
+- **Decisions are recorded**: each one with its date in the list below and its reasoning in the
+  docs (see "How to work").
+- **No shortcuts.** Nothing is solved the quick way: no stub left behind, no workaround in place of
+  the cause, no test skipped, weakened or left for later. Every change comes with its complete tests
+  (unit, integration, property and fuzz where they apply), and every change that touches a protocol
+  runs the **live tests** against the test servers (the `testing` skill) before it counts as done.
+- **Verification is real.** Something works only after it ran; say where it ran (desktop, Wayland
+  or X11).
+
+## How to work
+
+- **Do not ask; decide and continue**, once the plan exists. Every decision, technical or visual, is
+  taken by industry standards and by what is easiest for the user, written down with its reason
+  (`docs/DESIGN.md` for the interface, ARCHITECTURE or this file for the rest) and the work goes on.
+  The owner reviews afterwards. Only what truly needs the owner's own hands is listed under "Things
+  the owner has to do by hand" in ROADMAP. **Exceptions:** the technology stack and the look are
+  decided together with the owner; screens are drawn first and no interface code is written for a
+  screen until the owner has approved its drawing.
+- **End to end, industry standard.** A milestone is built through every layer (core, interface,
+  tests, docs, CI) to production quality, not as a prototype: typed errors, no panics in library
+  code, documented public APIs, accessible and keyboard-operable interface, light and dark.
+- **Tests always run.** Before every commit: `cargo fmt --all --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, plus the live
+  tests when the change touches a protocol. The `testing` skill has the details. Report real
+  results only.
+- **Work as a team of agents.** Plan the milestone, then hand independent parts to the agents in
+  `.claude/agents/` in parallel: `rust-core`, `protocol-engineer`, `vault`, `platform-integration`
+  for the core, `qml-ui` for the interface after `ux-designer` has decided how it works,
+  `test-engineer` after every change, `code-reviewer` and `security-reviewer` on every diff before it
+  is committed, `release-engineer` for CI and packages. Fix what the reviewers find before
+  committing.
+- **Skills** in `.claude/skills/`: `testing`, `release`, `protocols`, `credential-safety`,
+  `untrusted-remote`, `cxx-qt-bridge` and `qml-controls`. Read the relevant one before working in its area.
+- **`main` only**: no feature branches, no worktrees, no agent isolation;
+  `.claude/settings.json` denies them and a hook refuses an agent started in a worktree. Agents
+  share one working tree, and each one:
+  - stages only its own files, by path; never `git add -A`, `git add .` or `git commit -a`;
+  - reads `git diff --cached` before every commit;
+  - never runs `git stash`, `reset --hard`, `checkout -- .` or `clean` in the shared tree.
+- **`.claude/settings.json` and `.claude/hooks/` run code** on the machine of anyone who opens the
+  repository in Claude Code: changes to them are reviewed like executable code. Their tests:
+  `python3 -I -m unittest discover -s .claude/hooks -p 'test_*.py'`.
+- **Agents always report.** The `SubagentStop` hook (`.claude/hooks/subagent-report.py`) blocks,
+  once, an agent that tries to finish without a final report and tells it to write one. Never wait
+  idle on an agent: they run in the background while independent work goes on.
+- **Commit to `main` without asking**: the owner's approval for this repository (2026-12-16).
+  Small commits, each passing the checks above; no AI attribution trailers in commit messages.
+  **Pushing still asks each time** (the owner's global rule). CI must stay green.
+- **No InfraWise Desk items for this project** (the owner, 2026-12-16): progress is kept in
+  `docs/ROADMAP.md` and in Claude's project memory instead.
+- **Never release on your own.** No version tag, no GitHub release, no package published until the
+  product is complete, the owner has tested it and says to release. Until then, prepare everything a
+  release needs (changelog, packaging, CI) and stop there.
+
+## Working conventions
+
+- Development and testing happen on the owner's Fedora machine.
+- Small, tested steps that follow the roadmap's milestones; mark a milestone done in ROADMAP.md in
+  the change that finishes it.
+- **Self-contained.** This project shares no code with the owner's other projects (`my-mail`,
+  `my-drive`, `my-kde`). Their `.claude/` setup was the starting point of this one (2026-12-16);
+  what looks similar is written here again, the way this project needs it.
+
+## Design decisions
+
+- **Name: `my-cm`** (2026-12-16), a technical name: "my connection manager".
+- **Rust, Linux only, native** (2026-12-16, the owner).
+- **The direction, approved by the owner** (2026-12-16); chosen for quality and safety, not for
+  speed. Each point is measured in M0 and written into ARCHITECTURE with its numbers:
+  - **Qt Quick through `cxx-qt`**; session surfaces (terminal, remote screens) drawn on the GPU by
+    a small C++ `QQuickItem` shim (scene graph textures, damage rectangles), never QPainter.
+  - **Every protocol embedded in our window**, no external clients.
+  - **Process separation**: the main process holds the interface and the vault and parses nothing
+    from a server; each session runs in its own worker process, confined with Landlock, seccomp
+    and `no_new_privs`, without access to the vault, the home folder or other sessions; it gets
+    its one credential through a single-use fd; screens come back through shared memory (`memfd`).
+  - **SSH: embedded `russh`**, with OpenSSH compatibility as an acceptance criterion: full
+    `ssh_config` (`Include`, `Match`, `ProxyJump`, `CertificateFile`…), OpenSSH-compatible
+    `known_hosts` (hashed entries too), ssh-agent, certificates; FIDO keys (`sk-*`) written and
+    sent upstream if russh lacks them. Terminal, SFTP and tunnels share one connection.
+  - **RDP: IronRDP** (memory safe), its gaps (EGFX/H.264, RD Gateway, multi-monitor, audio,
+    drive and smart card redirection) written by us and contributed upstream; not FreeRDP's C.
+  - **VNC: our own RFB client in Rust** (RFC 6143): Raw, CopyRect, Tight, ZRLE, VeNCrypt, RA2.
+  - **Terminal**: `alacritty_terminal` or wezterm's `termwiz`, chosen in M0 by vttest and esctest.
+  - **Vault**: our own format with a written specification and test vectors; **KeePass (KDBX4) as
+    a credential source in the first release**; FIDO2 unlock later.
+  - **Tests**: containerised OpenSSH (several versions), Dropbear, xrdp, TigerVNC, x11vnc; hostile
+    fake servers; a Windows Server evaluation VM under KVM for real RDP; fuzzing of every parser.
+  - **Order**: M0 decisions and measurements (ARCHITECTURE with the threat model, library
+    evaluations in scratch, screens drawn for approval) → M1 skeleton (workspace, CI, window,
+    confined worker and its IPC) → M2 connection tree, vault, KeePass, imports (`ssh_config`,
+    `.rdp`, Remmina, mRemoteNG, RDM) → M3 SSH terminal → M4 SFTP and tunnels → M5 RDP → M6 VNC →
+    M7 quick connect, URL handlers, packages.
+
+## Open decisions (with the owner, 2026-12-16)
+
+- The look, drawn and approved before any interface code (M0).
+- Packaging (Flatpak, .rpm, .deb).

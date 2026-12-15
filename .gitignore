@@ -1,0 +1,12 @@
+/target/
+**/*.rs.bk
+.flatpak-builder/
+/build/
+/dist/
+*.user
+.claude/settings.local.json
+.idea/
+.vscode/
+__pycache__/
+# Written by cxx-qt-build for the QML language server, with this machine's paths.
+.qmlls.ini
