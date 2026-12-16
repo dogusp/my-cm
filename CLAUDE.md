@@ -151,8 +151,24 @@ them. Until they are written, no product code goes in.
   SSH certificates, sign-in by OIDC in the browser (also LDAP, userpass, token); the Vault token
   lives in the Secret Service only, is renewed while used and revoked on sign-out. Both servers
   run in containers for the live tests.
+- **The look, approved by the owner** (2026-12-16) after two rounds of drawings, 36 screens in dark
+  and light. M0 writes it into `docs/DESIGN.md` with the screens:
+  - my-mail's graphite palette, Ubuntu Sans and Ubuntu Sans Mono (bundled); light raised surfaces
+    equal the pane; dialogs dim the window with two layers; nothing smaller than 11 px.
+  - One window: the connection tree on the left (sources as sections; offline and read-only
+    sources marked), sessions as tabs, a session header with its verified identity, a status bar.
+  - Our own title bar: the tab strip is the title bar, our window buttons on the right, client-side
+    decorations on every desktop.
+  - While a session has the focus every key goes to it; my-cm's own shortcuts use Ctrl+Shift
+    (quick connect is Ctrl+Shift+K), and Right Ctrl lets go of the keyboard in RDP and VNC.
+  - Status is never shown by colour alone: filled circle connected, ring connecting, triangle lost
+    or failed, each with an accessible name; selection is an accent background plus a 3 px bar.
+  - Connecting shows its steps; errors say what happened and what to do, details behind Show log.
+  - Host keys: a new key is compared by fingerprint; a changed key stops the connection, and
+    replacing it means typing the host's name.
+  - In-window messages with Undo; desktop notifications through the portal only while my-cm is not
+    in front, never quoting server output; text from a server or a shared source is shown plain.
 
 ## Open decisions (with the owner, 2026-12-16)
 
-- The look, drawn and approved before any interface code (M0).
 - Packaging (Flatpak, .rpm, .deb).
