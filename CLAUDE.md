@@ -107,6 +107,14 @@ them. Until they are written, no product code goes in.
   speed. Each point is measured in M0 and written into ARCHITECTURE with its numbers:
   - **Qt Quick through `cxx-qt`**; session surfaces (terminal, remote screens) drawn on the GPU by
     a small C++ `QQuickItem` shim (scene graph textures, damage rectangles), never QPainter.
+    **Slint is measured against it in M0** (the owner, 2026-12-16): my-mail's reason for Qt
+    (rich text and HTML ready made) does not apply here, and pure Rust would drop the C++ layer.
+    Both are put through the same five tests: a 60 fps remote screen uploaded by damage rectangles;
+    keyboard grab on Wayland (system shortcuts inhibited) and its release by Right Ctrl; Orca
+    reading the tree and the tabs; smooth scrolling of a 10,000-node tree; Turkish and CJK input.
+    Slint is chosen only if it passes all five; otherwise Qt Quick stays, now with its numbers.
+    Either way the approved screens are drawn as they are. Until then the skills and agents stay
+    written for Qt Quick.
   - **Every protocol embedded in our window**, no external clients.
   - **Process separation**: the main process holds the interface and the vault and parses nothing
     from a server; each session runs in its own worker process, confined with Landlock, seccomp
@@ -171,4 +179,5 @@ them. Until they are written, no product code goes in.
 
 ## Open decisions (with the owner, 2026-12-16)
 
+- The interface toolkit: Qt Quick or Slint, settled by the M0 measurements above.
 - Packaging (Flatpak, .rpm, .deb).
