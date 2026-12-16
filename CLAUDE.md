@@ -120,16 +120,16 @@ them. Until they are written, no product code goes in.
     drive and smart card redirection) written by us and contributed upstream; not FreeRDP's C.
   - **VNC: our own RFB client in Rust** (RFC 6143): Raw, CopyRect, Tight, ZRLE, VeNCrypt, RA2.
   - **Terminal**: `alacritty_terminal` or wezterm's `termwiz`, chosen in M0 by vttest and esctest.
-  - **Vault**: our own format with a written specification and test vectors; **KeePass (KDBX4) as
-    a credential source in the first release**; FIDO2 unlock later.
+  - **Vault**: our own format with a written specification and test vectors; FIDO2 unlock later.
+    No KeePass support (the owner, 2026-12-16).
   - **Tests**: containerised OpenSSH (several versions), Dropbear, xrdp, TigerVNC, x11vnc; hostile
     fake servers; a Windows Server evaluation VM under KVM for real RDP; fuzzing of every parser.
   - **Order**: M0 decisions and measurements (ARCHITECTURE with the threat model, library
     evaluations in scratch, screens drawn for approval) → M1 skeleton (workspace, CI, window,
-    confined worker and its IPC) → M2 connection tree, vault, KeePass, imports (`ssh_config`,
+    confined worker and its IPC) → M2 connection tree, vault, imports (`ssh_config`,
     `.rdp`, Remmina, mRemoteNG, RDM) → M3 SSH terminal → M4 SFTP and tunnels → M5 RDP → M6 VNC →
     M7 quick connect, URL handlers, packages. Sources (local folders) and the credential-source
-    interface come in M2 with the own vault and KeePass; HashiCorp Vault / OpenBao KV in M2 too,
+    interface come in M2 with the own vault; HashiCorp Vault / OpenBao KV in M2 too,
     their SSH certificate signing in M3.
 - **Where connections live** (2026-12-16, the owner): in **sources**, each a local folder holding
   one file per connection and per folder. The default source is a folder in the user's data
@@ -142,8 +142,10 @@ them. Until they are written, no product code goes in.
   what is never shared (recent connections, window state). Git and shared encrypted secrets are
   not in the plan.
 - **Credentials are referenced, not copied**: a connection names its credential (an entry of the
-  own vault, of a KeePass file, or of HashiCorp Vault / OpenBao), so a shared source holds no
-  secrets; each user resolves the name in their own store.
+  own vault or of HashiCorp Vault / OpenBao), or asks for it at every connection, so a shared
+  source holds no secrets; each user resolves the name in their own store. The own vault is one
+  encrypted file per user in their data directory, never in a source; opened with a master
+  password, or by a key kept in the Secret Service.
 - **HashiCorp Vault and OpenBao** (2026-12-16, the owner) as a credential source, over their HTTP
   API only (no code of theirs linked): KV v2 secrets, the SSH secrets engine for short-lived signed
   SSH certificates, sign-in by OIDC in the browser (also LDAP, userpass, token); the Vault token

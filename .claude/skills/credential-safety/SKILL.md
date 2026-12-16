@@ -30,7 +30,7 @@ they are chosen. The invariants hold whatever they are.
    open sessions stay open, new ones need the vault unlocked again.
 8. **Exports are deliberate.** Exporting credentials asks, says what leaves, and writes only an
    encrypted file unless the user explicitly chooses plain text.
-9. **External stores keep their secrets.** A credential from KeePass or HashiCorp Vault / OpenBao
+9. **External stores keep their secrets.** A credential from HashiCorp Vault / OpenBao
    is fetched at the moment of use and never copied into the own vault or a source folder; the
    Vault token is a secret like any other (Secret Service only, renewed while used, revoked on
    sign-out). A source folder holds credential names, never credentials.
