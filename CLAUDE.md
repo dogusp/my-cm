@@ -128,7 +128,27 @@ them. Until they are written, no product code goes in.
     evaluations in scratch, screens drawn for approval) → M1 skeleton (workspace, CI, window,
     confined worker and its IPC) → M2 connection tree, vault, KeePass, imports (`ssh_config`,
     `.rdp`, Remmina, mRemoteNG, RDM) → M3 SSH terminal → M4 SFTP and tunnels → M5 RDP → M6 VNC →
-    M7 quick connect, URL handlers, packages.
+    M7 quick connect, URL handlers, packages. Sources (local folders) and the credential-source
+    interface come in M2 with the own vault and KeePass; HashiCorp Vault / OpenBao KV in M2 too,
+    their SSH certificate signing in M3.
+- **Where connections live** (2026-12-16, the owner): in **sources**, each a local folder holding
+  one file per connection and per folder. The default source is a folder in the user's data
+  directory, created on first start; the user can move it and add more sources, any folder the
+  system mounts (an NFS or SMB share works the same way, which is how a team shares). Several
+  sources are open side by side. Writes are atomic per file (temporary file, then rename in the
+  same folder); changes by others are noticed by inotify where the file system supports it and by
+  polling where it does not (NFS); two edits of the same item are shown and resolved, never
+  silently overwritten. No database and no server for connections; a local SQLite file only for
+  what is never shared (recent connections, window state). Git and shared encrypted secrets are
+  not in the plan.
+- **Credentials are referenced, not copied**: a connection names its credential (an entry of the
+  own vault, of a KeePass file, or of HashiCorp Vault / OpenBao), so a shared source holds no
+  secrets; each user resolves the name in their own store.
+- **HashiCorp Vault and OpenBao** (2026-12-16, the owner) as a credential source, over their HTTP
+  API only (no code of theirs linked): KV v2 secrets, the SSH secrets engine for short-lived signed
+  SSH certificates, sign-in by OIDC in the browser (also LDAP, userpass, token); the Vault token
+  lives in the Secret Service only, is renewed while used and revoked on sign-out. Both servers
+  run in containers for the live tests.
 
 ## Open decisions (with the owner, 2026-12-16)
 

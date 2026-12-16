@@ -14,7 +14,7 @@ Nothing is "done" until it ran. Report real results, with output when something 
 | Integration | crates together, protocol code against in-process fakes | `cargo test --workspace` |
 | Property | invariants with random input (`proptest`) | part of `cargo test`; more cases with `PROPTEST_CASES=10000` |
 | Fuzz | parsers of untrusted input (`cargo fuzz`) | `cargo +nightly fuzz run <target> -- -max_total_time=120` |
-| Live | real servers in local containers (OpenSSH, xrdp, a VNC server…) | `MY_CM_LIVE=1 cargo test --workspace -- --ignored --test-threads=1` |
+| Live | real servers in local containers (OpenSSH, xrdp, a VNC server, HashiCorp Vault, OpenBao…) | `MY_CM_LIVE=1 cargo test --workspace -- --ignored --test-threads=1` |
 | App | the window, run and used | `cargo run` on GNOME and KDE Plasma |
 
 Before every commit: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
