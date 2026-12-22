@@ -365,6 +365,18 @@ jobs:
       - name: Hook tests
         run: python3 -I -m unittest discover -s .claude/hooks -p 'test_*.py'
 
+      - name: Node for the vault's second implementation
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # check.mjs needs crypto.argon2Sync, Node 24.7 or later.
+          node-version: "24"
+
+      - name: Vault test vectors, checked by an independent implementation
+        # docs/VAULT-FORMAT.md written again in JavaScript (Node's OpenSSL for Argon2id and
+        # ChaCha20-Poly1305, the rest from the specifications); the Rust tests check the crate
+        # against the same files.
+        run: node crates/vault/tests/vectors/check.mjs
+
       - name: Desktop entry
         run: |
           sudo apt-get update

@@ -1,0 +1,46 @@
+[package]
+name = "my-cm-vault"
+description = "my-cm's own credential vault: the file format, its cryptography and atomic saving"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Exposes the contents decoder to the fuzz targets in `fuzz/` (a workspace of its own). It adds
+# no way to open a vault and weakens nothing; the product never enables it.
+fuzzing = []
+
+[dependencies]
+# Argon2id (RFC 9106) derives the password's key-encryption key; `zeroize` wipes its internal
+# hashes. No `alloc`: the crate is given memory we allocate fallibly and wipe ourselves.
+argon2 = { workspace = true, features = ["zeroize"] }
+# BLAKE2b-256 checksum over the file, to tell a damaged file from a wrong password. `zeroize`
+# also reaches `argon2`'s own BLAKE2b state, which hashes the password (feature unification).
+blake2 = { workspace = true, features = ["zeroize"] }
+# XChaCha20-Poly1305 for the contents and for every wrapped key; `zeroize` wipes cipher state.
+chacha20poly1305 = { workspace = true, features = ["zeroize"] }
+# Keys, salts, nonces and entry ids from the kernel (getrandom(2)).
+getrandom.workspace = true
+# The connection model's text rule, applied to what is written (src/text.rs): an entry's name is
+# a valid credential name, the name connections refer to it by.
+my-cm-model = { path = "../model" }
+# Opening the vault's files without following links or blocking (`O_NOFOLLOW`, `O_NONBLOCK`),
+# `renameat2(RENAME_NOREPLACE)` for damaged copies, the user id for the folder check.
+rustix = { workspace = true, features = ["std", "fs", "process"] }
+# Secrets in memory: wiped on drop, redacted in `Debug`.
+secrecy.workspace = true
+thiserror.workspace = true
+zeroize = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+# An independent CBOR encoder, to build the hostile and non-canonical inputs the tests feed.
+ciborium = { workspace = true, features = ["std"] }
+proptest = { workspace = true, features = ["std"] }
+serde_json = { workspace = true, features = ["std"] }
+tempfile.workspace = true

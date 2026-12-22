@@ -1,0 +1,28 @@
+{
+  "name": "v1-empty",
+  "description": "A new vault: no entries, the password slot only, generation 1.",
+  "test_parameters": true,
+  "note": "The Argon2id parameters are far below the floor of docs/VAULT-FORMAT.md; my-cm refuses this file (KdfParamsRejected). Only the vector test accepts them.",
+  "password": "correct horse battery staple",
+  "kdf": {
+    "argon2_version": 19,
+    "memory_kib": 256,
+    "passes": 2,
+    "lanes": 4
+  },
+  "salt_hex": "000102030405060708090a0b0c0d0e0f",
+  "vault_id_hex": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+  "generation": 1,
+  "vault_key_hex": "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f",
+  "password_slot_nonce_hex": "303132333435363738393a3b3c3d3e3f4041424344454647",
+  "keyring_key_hex": null,
+  "keyring_slot_nonce_hex": null,
+  "body_nonce_hex": "505152535455565758595a5b5c5d5e5f6061626364656667",
+  "entries": [],
+  "expected": {
+    "password_kek_hex": "5141949fd9243397d73a77b840cf2d718c142cd490d88e54a115ca0ac0dd9a0f",
+    "password_slot_aad_hex": "4d59434d564c540000010000f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff01001d13000001000000000200000004000102030405060708090a0b0c0d0e0f",
+    "contents_cbor_hex": "a167656e747269657380",
+    "file_hex": "4d59434d564c540000010000f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00000000000000010101001d13000001000000000200000004000102030405060708090a0b0c0d0e0f303132333435363738393a3b3c3d3e3f40414243444546474eef2500da1f5084de47d8426e76de8ade893ef4860704c5c1b182abdbdc2bed0b214f45272a28920e64e02a4c23d509505152535455565758595a5b5c5d5e5f60616263646566670000001aa199e8699256519042b6053fd7217acf49a6097a4c4b694576e27d54c351645c26d1faa3bf014f35f925ce411d6b9b9e5f4f6d13d6f6345f544e"
+  }
+}

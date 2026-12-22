@@ -44,11 +44,40 @@ confined, and CI is green.
 - Sources: the default folder, adding and moving sources, TOML format with `format = 1`, atomic
   writes, inotify and polling, offline sources, conflicts (DESIGN `conflict.png`).
 - The connection tree, filter, editor (SSH, RDP, VNC fields), context menu, delete with undo.
+  - [x] The tree in the main window (2026-12-22, DESIGN "The connection pane"): sources as
+    sections (reading, offline and read-only marked), folders first in natural order, live
+    changes from the sources' watchers (`app/src/library.rs`), a flat Qt list model fed by a
+    row diff with the state in Rust (`app/src/view/tree.rs`), levels and expanded state for
+    screen readers (`cpp/treerow.h`, `cpp/qtprivate.cpp`), the WAI-ARIA tree keyboard with
+    type-ahead, the filter, the context menu, rename (F2), duplicate (Ctrl+D), copy the
+    address, delete with Undo in the in-window message, empty states, light and dark.
+  - [ ] The editor (`editor.png`, `editor-rdp.png`, `editor-tunnels.png` are drawn; its
+    Terminal, Files and Advanced pages are not), and with it New connection, Edit (Alt+Enter)
+    and the empty state's buttons.
+  - [ ] Move to and Copy to another source: their folder and source pickers are not drawn.
+  - [ ] Sessions from the tree (Open, Open beside, Connect as someone else; M3) and the
+    session marks fed by the session manager.
+  - [ ] Sources other than the default (the settings screen) and the status bar's source text.
+  - [ ] Deleting a folder that holds files my-cm does not show: refused with a message now; a
+    confirmation listing them needs a drawing.
 - The vault: format spec (`docs/VAULT-FORMAT.md`) with test vectors, first start, unlock, lock on
   idle and screen lock, Secret Service unlock, credentials settings, credential names and their
   set-up (DESIGN `credentials.png`, `setup-name.png`).
 - HashiCorp Vault / OpenBao: sign-in (OIDC, LDAP, user name, token), KV v2 secrets, the
   vault-client helper; live tests against both in containers.
+  - [x] The client library `crates/hashivault` (2026-12-22, ARCHITECTURE 4.5): KV v2 read,
+    versions, metadata and listing; SSH certificate signing with the certificate checked;
+    sign-in by token, userpass, LDAP and OIDC (loopback callback); renew, revoke, lease; TLS
+    with the system store or a chosen CA; namespaces and custom mounts. Unit, property and
+    fake-server tests, the `hashivault_answers` fuzz target, and live tests
+    (`tools/hashivault-live.py`) against Vault 2.2.3, OpenBao 2.7.4, a TLS Vault, Dex and
+    glauth.
+  - [ ] The `vault-client` role of `my-cm-worker` and its IPC messages (ARCHITECTURE 4.5, "Still
+    to build for the helper"), the broker's loopback listener for the OIDC callback, the core's
+    renewal timer and sign-out, and the token in the Secret Service through the platform crate.
+  - [ ] The sign-in and credential-picker screens.
+  - Not supported yet, each an error that says so: Vault's login MFA, the `cert` auth method,
+    KV version 1, OpenBao's `direct` and `device` OIDC callback modes.
 - Imports: `~/.ssh/config`, `.rdp`, Remmina, mRemoteNG, Remote Desktop Manager, CSV, in the
   import helper, fuzzed.
 - SSH host-key settings as connection fields (decided 2026-12-22, from the `ssh_config` reader
@@ -154,6 +183,10 @@ Findings that are neither credential, security, data-loss nor crash problems wai
   how a jump names its source, and put the resolved (source, id) into the powers digest.
 - [ ] The credential-to-host binding (ARCHITECTURE 10.3) also covers the RDP gateway host, which
   receives the connection's credential by default.
+- `crates/vault`: after a recovery from the backup, when the damaged vault file had a keyring
+  slot the backup lacks, the Secret Service keeps that old key (it opens only the damaged copy);
+  ask to delete it. The 10,000-case run of the sequence property test (`any_sequence`) through
+  the rewritten store did not finish on the loaded machine: run it in the milestone's long runs.
 
 ## Things the owner has to do by hand
 

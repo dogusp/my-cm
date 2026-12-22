@@ -18,6 +18,7 @@ libfuzzer-sys = "0.4.13"
 my-cm-broker = { path = "../crates/broker", features = ["fuzzing"] }
 my-cm-hostkeys = { path = "../crates/hostkeys" }
 my-cm-ipc = { path = "../crates/ipc" }
+my-cm-vault = { path = "../crates/vault", features = ["fuzzing"] }
 my-cm-sources = { path = "../crates/sources" }
 # Builds and signs certificates with fuzzed fields and a fixed test CA (`ssh_cert_fields`,
 # `krl_parse`); the version `my-cm-hostkeys` uses.
@@ -82,6 +83,13 @@ bench = false
 [[bin]]
 name = "krl_parse"
 path = "fuzz_targets/krl_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vault_open"
+path = "fuzz_targets/vault_open.rs"
 test = false
 doc = false
 bench = false

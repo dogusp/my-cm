@@ -262,7 +262,9 @@ Short-lived confined processes with the same sandbox, for the other untrusted pa
   then fails and says so;
 - **vault-client**: talks to HashiCorp Vault / OpenBao over HTTPS (socket from the broker, TLS
   in the helper), parses its JSON. It receives the Vault token for one request through a one-shot
-  fd and returns the one secret or certificate asked for; it keeps nothing between requests.
+  fd and returns the one secret or certificate asked for; it keeps nothing between requests. Its
+  library is `crates/hashivault` (section 4.5); the role and messages it still needs are listed
+  there.
 
 ### 2.4 Inter-process messages
 
@@ -438,9 +440,12 @@ check cannot be switched off. `RevokedHostKeys` is honoured: key revocation list
 hashes) and plain key lists are read with bounds and fuzzed, and a revocation file that is set
 but missing or damaged stops every connection, as in OpenSSH. RSA keys of 1,024 to 16,384 bits
 are accepted as in OpenSSH. Bounds: known-hosts lines 64 KiB, files 64 MiB, key blobs 32 KiB,
-256 principals, revocation lists 16 MiB; ssh_config files regular and at most 1 MiB, `Include`
-at most 16 deep and 256 files, one pass at most 16 MiB of configuration, one `Include` pattern
-at most 65,536 directory entries looked at.
+256 principals, revocation lists 16 MiB; ssh_config files regular and at most 1 MiB, all files of one
+configuration at most 4 MiB together (counted before parsing), `Include` at most 16 deep and
+256 files, an `Include` path at most 4,096 bytes with components of at most 255, one pattern at
+most 65,536 directory entries looked at, one pass at most 16 MiB of configuration, at most
+10,000 host names listed, host names at most 1,024 bytes, at most 64 hosts resolved per lookup
+(16 hops, 8 levels), and a step budget for pattern matching; past any of them, a typed error.
 
 **`ssh_config` gets our own reader** (decided 2026-12-22), following OpenSSH 10.6's
 `readconf.c`: its tokeniser (`argv_split`), `Host` and every `Match` criterion with the active
@@ -460,11 +465,18 @@ where OpenSSH's answer depends on how it was built: a keyword 10.6 does not know
 not refused (Fedora adds `GSSAPIKexAlgorithms`), algorithm names are checked as lists,
 forwarding specifications by their arguments. `Match exec`, `localnetwork` and `version` are
 never run or looked up: a block they would decide does not apply, and the criterion is
-reported. Jump hops are resolved and their host and user checked, so a chain `ssh` would refuse
-on connecting is refused here at once. `ssh -G` is the oracle:
+reported. Jump hops are resolved as `ssh` runs them: the first through its own
+configuration, each later one as `ssh -J <earlier hops> <hop>`, so its own `ProxyJump` and
+`ProxyCommand` do not apply; their host and user are checked, so a chain `ssh` would refuse on
+connecting is refused here at once. `ssh -G` is the oracle:
 comparison tests on fixed files and a property test on generated ones. `~/.ssh/config` and then
-`/etc/ssh/ssh_config` are resolved, as `ssh` does. For an import or a shared source, `${VAR}`
-sees no environment and every `%`, `${}` or `~` expansion is reported; options that apply but
+`/etc/ssh/ssh_config` are resolved, as `ssh` does. An import or a shared source is read from its own
+text and the files that came with it only: nothing on this computer is opened for it (an
+`Include` it cannot satisfy is reported), `${VAR}` sees no environment whatever the caller
+passes, its errors quote none of its text, and every `%`, `${}` or `~` expansion is reported;
+the user's own `~/.ssh/config` and `/etc/ssh` are the only files read from disk, under
+OpenSSH's owner and mode rule checked before their content is parsed. `HostKeyAlgorithms` and
+`CASignatureAlgorithms` that can widen the defaults are powers too; options that apply but
 that my-cm does not carry (`SendEnv`, `SetEnv`, `RemoteCommand`, forwardings) are listed.
 `ProxyCommand` and `Match exec` run only after the user approved that exact command on this
 computer, whether it comes from `~/.ssh/config`, an import or a shared source; the approval is
@@ -570,7 +582,7 @@ before `vte` does:
   most 16 combining marks per cell.
 - **Work per step is bounded**: `ESC # 8`, erases, scrolls and `CSI n b` (REP) touch many cells
   for few bytes, and in insert mode (`CSI 4 h`) every printed character shifts the rest of its
-  line, so the filter counts their cells (a repeated character 8, a line more in insert mode;
+  line, so the filter counts their cells (a repeated character 16, a line more in insert mode;
   a byte of text 1, a line more in insert mode) and ends a step after one screen's worth (at
   least 64 Ki cells); `Terminal::feed` parses until a deadline and returns what it took, and the
   worker answers the window between steps. The filter follows insert mode as `vte` and `Term`
@@ -585,7 +597,20 @@ before `vte` does:
   prints one, so the parts add up to exactly the repeat for every width and mode, scrollback
   and view included; a differential property test against an unfiltered `Term` checks the
   screen, the scrollback, the cursor and the modes.
-  STEP_COSTS_PLACEHOLDER
+  Measured in release with `crates/terminal/examples/step_costs.rs` (2026-12-22, AMD Ryzen AI
+  9 HX 370, 12 cores and 24 threads, while other builds kept the load average between 135 and
+  176), 4 KiB of each fed one step at a time at 2048 by 1024, mean and longest step: REP
+  2.4 and 37 ms, REP of a wide character 3.4 and 23 ms, REP in insert mode 8.3 and 88 ms, text
+  in insert mode 7.5 and 11 ms, DECALN 7.4 and 42 ms (one DECALN is a step there); at 80 by 24
+  and 200 by 50 every mean stays under 0.4 ms. Under that load the longest steps are mostly
+  the scheduler's preemptions (up to 53 ms even at 200 by 50, where the means are 0.1 to
+  0.4 ms); the earlier 36 ms for DECALN was measured on a quieter machine, and a review saw
+  70 ms under load. Before the work was split into steps one call took 0.9 s of REP and 11.7 s
+  of DECALN; before REP counted insert mode and wide characters, one step of REP in insert mode
+  took 9.3 s and one of wide REP 200 ms at the largest size. The cost of a repeated character
+  comes from the same example (fastest of seven runs: a DECALN cell 2.6 to 3.5 ns, a narrow
+  repeated character 8.6 to 12.8 ns, a wide one 17.6 to 25 ns, and about 71 ns while a flood
+  grows the scrollback to its limit).
   A server can still keep its own worker busy (4 KiB of REP in insert mode at the largest size
   is minutes of work), never the window.
 - **Synchronised updates** (mode 2026) hold frames back at most 150 ms between two frames: the
@@ -625,6 +650,123 @@ before `vte` does:
   starts right of the last column makes `selection_to_string` index past the grid and panic.
   `Terminal::selection_range` drops such ranges before anything reads the grid with them. Not
   reported upstream (the owner, 2026-12-22).
+- **Another `alacritty_terminal` 0.26.0 bug, guarded** (found by our frames property test,
+  2026-12-22): while the view is scrolled into the scrollback, `Grid::scroll_up` raises the
+  view's offset by every line a scroll moves, also when the region does not start at the top
+  and nothing went into the scrollback (`CSI M`, `CSI S`, a line feed at the bottom of a lower
+  region). The offset passes the scrollback and drawing the view reads outside the grid: a
+  wrong line, or a panic once the offset is far enough past, which any server could cause
+  while the user reads the scrollback. `Terminal::feed` brings the offset back inside the
+  scrollback after every step. Not reported upstream, as decided for the bug above.
+
+### 4.5 HashiCorp Vault and OpenBao: `crates/hashivault` (2026-12-22)
+
+The vault-client helper's library: HTTP/1.1 over the socket the broker opened, TLS inside the
+helper, Vault's JSON parsed there and nowhere else. It opens no connection and resolves no name:
+`Client::connect` takes a connected stream (any `AsyncRead + AsyncWrite`; the tests use their
+own sockets and in-memory pipes). Live-tested against HashiCorp Vault 2.2.3 and OpenBao 2.7.4.
+
+- **Requests**: KV version 2 (a secret or one version of it, its metadata, listings for the
+  credential picker; deleted and destroyed versions are their own errors), the SSH secrets
+  engine (`sign/<role>` and the CA's `public_key`), sign-in by token (checked by
+  `lookup-self`), `userpass` and `ldap`, OIDC in the browser, and `lookup-self`, `renew-self`
+  and `revoke-self`. Every request carries `X-Vault-Request: true`; a namespace goes in
+  `X-Vault-Namespace`; mounts are any path (`team/kv`); the token only in `X-Vault-Token`,
+  marked sensitive. Mounts, secret paths, roles and user names may come from a shared source,
+  so every segment is checked (not empty, `.` or `..`, no control character) and
+  percent-encoded: none can add a `/`, `?` or `#` of its own.
+- **HTTP: hyper 1's connection API** (`hyper::client::conn::http1`), because it runs one
+  HTTP/1.1 connection over a stream it is given, which is exactly the broker's model, and is
+  the most widely used HTTP implementation in Rust (MIT, actively maintained). `ureq` 3 can be
+  handed a stream only through its `unversioned` transport API, which is outside its semver
+  promise; `reqwest` brings a connection pool and its own resolver, which the helper must not
+  have.
+- **TLS: rustls 0.23 with its default aws-lc-rs provider**, TLS 1.3 and 1.2 with rustls's safe
+  defaults, preferring the post-quantum hybrid key exchange `X25519MLKEM768`, so a recording of
+  today's Vault traffic cannot be read later. rustls 0.23.48 deprecated its `ring` provider for
+  lacking post-quantum key exchange. AWS-LC's code is under Apache-2.0, ISC, MIT and
+  BSD-3-Clause since its OpenSSL-derived files moved to Apache-2.0 (the `LICENSE` of
+  aws-lc-sys 0.48, read 2026-12-22), all compatible with GPL-3.0; `deny.toml` gains ISC for it
+  and for `rustls-webpki`. ALPN offers `http/1.1` only.
+- **Whom to trust**: the system's CA store through `rustls-native-certs` (on Fedora the bundle
+  `update-ca-trust` writes, so a company CA installed on the system works), or only the CAs of a
+  file the user chose, as `VAULT_CACERT` does. Not `webpki-roots`, which would ignore the
+  company CAs the system trusts; not `rustls-platform-verifier`, which on Linux reads the same
+  store through more code. There is no way to accept any certificate. The helper reads the
+  system store before it confines itself; a chosen CA file is opened by the main process and
+  its bytes handed over. `http://` is accepted only to `localhost`, `127.0.0.0/8` or `::1` (a
+  development server), so a token never crosses a network unencrypted. TLS client
+  certificates (the `cert` auth method) are not supported yet.
+- **Bounds**: 1 MiB per answer (a larger `Content-Length` is refused before the body is
+  read), 64 KiB of headers, JSON nested at most 32 deep (checked before parsing), 15 s for the
+  handshake and 30 s for a request with its whole answer. Redirects are followed at most three
+  times, only 307 and 308 (method and body kept, which is what a standby node sends) and only
+  to the same scheme, host and port: the socket reaches one server, and a redirect elsewhere is
+  an error naming that server, never followed.
+- **Errors** are typed and never hold a secret or a body. `serde_json`'s own messages can
+  quote the value they did not expect, so a response that does not parse says only what was
+  being read. Vault's own `errors` messages are kept, at most four of 256 characters, with
+  control, line-separator and direction-changing characters written as escapes.
+- **Secrets in memory**: tokens, passwords, secret fields, authorisation codes and nonces are
+  in wiped types that print `[redacted]`; request bodies holding them are written once into
+  wiped memory of their final size; answers are read into a buffer that wipes every allocation
+  it leaves behind; a KV field's JSON is copied once from that buffer into wiped memory. What
+  cannot be wiped: hyper's read buffer, rustls's record buffers, `serde_json`'s scratch buffer
+  for strings with escapes, and the header copy of the token; the helper ends after its
+  request, which is what contains them.
+- **Signed SSH certificates** are decoded with `my-cm-hostkeys`'s bounds and its CA-signature
+  check over the exact bytes received (SHA-1 RSA and DSA signatures never accepted), and used
+  only if they are user certificates for exactly the key that was sent, for exactly the
+  principals asked for (or the role's default, never none, which OpenSSH reads as "anyone"),
+  valid now within 60 s of clock skew, not longer than the time to live asked for, with the
+  serial the answer names, and signed by the pinned CA key when the caller has one. The private
+  key never leaves the main process.
+- **OIDC**, checked against Vault's `vault-plugin-auth-jwt` and OpenBao's
+  `builtin/credential/jwt` sources (2026-12-22): Vault is the OIDC client, so it generates the
+  `state`, the OIDC `nonce` and the PKCE verifier (`oidc.WithPKCE` for the code flow) and checks
+  the ID token itself. my-cm sends a random 256-bit client nonce with `auth_url`, which Vault
+  requires back at the callback, so an intercepted code is useless to anyone else; checks that
+  the authorisation URL is `https` (or `http` to this computer), carries one `state` and names
+  our redirect URI; and answers the browser on a listener on the loopback address (the broker
+  will open it), by default `http://localhost:8250/oidc/callback` as Vault's documentation
+  and CLI use. Only a request at that path, with that `Host` (against DNS rebinding) and that
+  `state` is taken; others get an error page and are counted, up to 64. Query and `form_post`
+  answers are both read; the page shown is fixed text with `Content-Security-Policy:
+  default-src 'none'`. The sign-in completes on a new connection, since the browser may take
+  minutes. OpenBao's `direct` and `device` callback modes are not used; Vault's login MFA is
+  reported as not supported yet.
+- **Token life**: a sign-in returns the token and its lease to the caller, which keeps the
+  token in the Secret Service (the platform crate); the lease says when to renew (after two
+  thirds of its time to live, as Vault's `LifetimeWatcher`), and a renewal reports when Vault
+  gave less than asked (the token nears its maximum and a new sign-in will be needed).
+- **Tests**: unit and property tests for every parser; in-process fake servers for what is
+  sent, redirects, limits, timeouts, truncated and hostile answers, TLS (unknown CA, a CA
+  impersonating the trusted one by name, wrong name, wrong IP, expired) and a whole OIDC
+  sign-in with forged, stray and rebinding requests; the `hashivault_answers` fuzz target; live
+  tests (`tools/hashivault-live.py`) against Vault and OpenBao in dev mode, a Vault with TLS,
+  Dex as the OIDC provider and glauth as the LDAP directory: KV with versions and a custom
+  mount, userpass with its policy, renewal and revocation, root tokens, SSH signing checked
+  also by `ssh-keygen -L`, OpenBao namespaces, LDAP, OIDC through Dex for both servers, TLS by
+  name and by IP with a chosen CA, and refused by the system store and for a wrong name.
+  OpenBao 2.7 ships no LDAP auth method of its own, so LDAP is tested against Vault only;
+  Vault's namespaces are an Enterprise feature, so namespaces are tested against OpenBao only.
+- **Not here**: KV version 1, response wrapping, Vault's login MFA, the `cert` auth method,
+  OpenBao's `direct` and `device` OIDC modes.
+
+**Still to build for the helper** (in `crates/worker`, `crates/ipc` and `crates/core`, which
+this crate does not touch): a `vault-client` role of `my-cm-worker`, confined with seccomp, no
+namespaces it does not need and Landlock allowing no files (the system CA store is read before
+confinement), started per request; IPC messages main → helper: the request (server address,
+namespace, the operation and its names: mount, path, version, role, principals, TTL,
+extensions, OIDC role and redirect port), a connected socket from the broker (`SCM_RIGHTS`, as
+`send_socket`), the token through a one-shot sealed `memfd` (as passwords, 2.5), and for OIDC
+a loopback listening socket from the broker; helper → main: the answer (KV fields as wiped
+bytes through a one-shot `memfd`, never in a message; a listing; a certificate's wire bytes
+and fields; a sign-in's token through a `memfd` and its lease), an "open this URL in the
+browser" request that the main process passes to the portal helper only for an
+`https`/loopback-`http` URL of the sign-in it started, a second-socket request for the OIDC
+completion, and typed errors carrying only the library's error kinds and escaped server
+messages. Every one of them bounded and fuzzed like the session messages.
 
 ## 5. Interface: Qt Quick through cxx-qt (measured 2026-12-22, `research/m0/toolkit/`)
 
@@ -772,7 +914,7 @@ nothing in `crates/` depends on the interface toolkit).
 
   | Crate | Version | Licence | Used by | Why |
   | --- | --- | --- | --- | --- |
-  | `tokio` | 1.55 | MIT | platform, ipc, broker, core, worker (later all) | the one async runtime (section 8) |
+  | `tokio` | 1.55 | MIT | platform, ipc, broker, core, worker, hashivault (later all) | the one async runtime (section 8) |
   | `zbus` | 6.8 | MIT | platform | the D-Bus name and `org.freedesktop.Application`; pure Rust, no libdbus |
   | `ashpd` | 0.14 | MIT | platform | portal proxies (Settings now; notifications, file chooser later) |
   | `thiserror` | 2 | MIT/Apache-2.0 | all libraries | typed errors |
@@ -784,7 +926,7 @@ nothing in `crates/` depends on the interface toolkit).
   | `tempfile` | 3 | MIT/Apache-2.0 | tests only | private folders for test buses |
   | `rustix` | 1.1 | Apache-2.0 WITH LLVM-exception / Apache-2.0 / MIT | ipc, sandbox | the syscall layer: safe wrappers, no libc needed |
   | `postcard` | 1.2 | MIT/Apache-2.0 | ipc | compact serde encoding, no allocation when decoding from a slice |
-  | `serde` | 1 | MIT/Apache-2.0 | ipc | message types |
+  | `serde` | 1 | MIT/Apache-2.0 | ipc, hashivault | message types; Vault's answers |
   | `proptest` | 1.12 | MIT/Apache-2.0 | tests only | property tests |
   | `libfuzzer-sys` | 0.4 | MIT/Apache-2.0/NCSA | `fuzz/` only | cargo-fuzz targets |
   | `landlock` | 0.4.8 | MIT/Apache-2.0 | sandbox | Landlock rulesets, by the Landlock maintainers |
@@ -799,13 +941,19 @@ nothing in `crates/` depends on the interface toolkit).
   | `argon2` | 0.6 | MIT/Apache-2.0 | vault | Argon2id (RustCrypto), memory wiped (`zeroize`) |
   | `chacha20poly1305` | 0.11 | MIT/Apache-2.0 | vault | XChaCha20-Poly1305 (RustCrypto, audited by NCC Group) |
   | `ciborium` | 0.2 | Apache-2.0 | vault (tests only) | builds non-canonical and hostile CBOR for the decoder's tests |
-  | `getrandom` | 0.4 | MIT/Apache-2.0 | vault | salts, nonces and keys from the kernel |
-  | `secrecy`, `zeroize` | 0.10, 1.9 | MIT/Apache-2.0 | vault (later all) | secret types that print `[redacted]` and wipe on drop |
-  | `serde_json` | 1 | MIT/Apache-2.0 | tests only | the vault's test vectors |
-  | `ssh-key` | =0.7.1 | Apache-2.0/MIT | hostkeys | SSH keys and certificates (RustCrypto), the exact version russh uses |
+  | `getrandom` | 0.4 | MIT/Apache-2.0 | vault, hashivault | salts, nonces and keys from the kernel; the OIDC client nonce |
+  | `secrecy`, `zeroize` | 0.10, 1.9 | MIT/Apache-2.0 | vault, hashivault (later all) | secret types that print `[redacted]` and wipe on drop |
+  | `serde_json` | 1 | MIT/Apache-2.0 | hashivault; vault (tests only) | Vault's JSON answers (in the vault-client helper only; `raw_value` copies a KV field once into wiped memory); the vault's test vectors |
+  | `ssh-key` | =0.7.1 | Apache-2.0/MIT | hostkeys, hashivault | SSH keys and certificates (RustCrypto), the exact version russh uses |
   | `hmac`, `sha1` | 0.13, 0.11 | MIT/Apache-2.0 | hostkeys, ssh-config | hashed known-hosts names (HMAC-SHA1) and ssh's `%C`, both fixed by OpenSSH |
-  | `base64ct` | 1 | MIT/Apache-2.0 | hostkeys | constant-time Base64 of keys and fingerprints |
+  | `base64ct` | 1 | MIT/Apache-2.0 | hostkeys, hashivault | constant-time Base64 of keys and fingerprints |
   | `signature` | 3 | MIT/Apache-2.0 | hostkeys | the verification traits `ssh-key` uses |
+  | `hyper`, `http`, `http-body-util`, `bytes` | 1.13, 1.6, 0.1, 1.12 | MIT (`http`, `bytes`: MIT/Apache-2.0) | hashivault | HTTP/1.1 over the broker's socket through hyper's connection API; the OIDC callback's one request (4.5) |
+  | `hyper-util` | 0.1 | MIT | hashivault | only `TokioIo` and `TokioTimer`, the adapters between tokio and hyper |
+  | `rustls`, `tokio-rustls` | 0.23, 0.26 | Apache-2.0/ISC/MIT, MIT/Apache-2.0 | hashivault | TLS 1.3 and 1.2, verified, never optional (4.5) |
+  | `aws-lc-rs` (through `rustls`) | 1.20 | ISC AND (Apache-2.0 OR ISC); AWS-LC: Apache-2.0, ISC, MIT, BSD-3-Clause | hashivault | rustls's default provider, with post-quantum hybrid key exchange (4.5) |
+  | `rustls-native-certs`, `rustls-pki-types` | 0.8, 1.16 | Apache-2.0/ISC/MIT, MIT/Apache-2.0 | hashivault | the system's CA store; certificates, server names and PEM decoding of a chosen CA file |
+  | `rcgen` | 0.14 | MIT/Apache-2.0 | hashivault (tests only) | test CAs and certificates (unknown, impostor, wrong name, expired) |
 
   System libraries the app links: Qt 6.12 (Core, Gui, Qml, Quick, Quick Shapes, Quick Templates;
   Quick Test for tests only), `libxcb` for X11 startup notification; the private Qt Wayland client
@@ -858,6 +1006,7 @@ nothing in `crates/` depends on the interface toolkit).
 | A link connects silently | links open the connect dialog filled in; they never connect by themselves |
 | Offline attack on the vault | Argon2id (256 MiB, 3 passes) and XChaCha20-Poly1305; the vault key is random, the password only wraps it |
 | Secrets leak to disk or other processes | zeroising types, no core dumps, `PR_SET_DUMPABLE` 0, no secrets in argv, environment, logs or files; clipboard copies cleared after 30 s and marked sensitive |
+| A network attacker between my-cm and HashiCorp Vault, or a hostile proxy or load balancer (2026-12-22) | TLS always verified (system CA store or the chosen CA), plain `http://` only to this computer, redirects followed only to the same server, answers bounded and parsed only in the vault-client helper; a forged OIDC callback (another `state`, another `Host`, a page on the web posting to the loopback port) is refused, and a stolen code is useless without the client nonce (4.5) |
 | Supply-chain compromise of a dependency | few dependencies, chosen deliberately; `cargo-deny` (RustSec advisories daily in CI, also unmaintained, unsound and yanked; `cargo-audit` reads the same database and is not run separately, so accepted advisories live in one list), committed lock file; workers confined so a compromised protocol crate is still contained |
 
 ### 10.4 Out of scope
@@ -903,6 +1052,15 @@ nothing in `crates/` depends on the interface toolkit).
   we produce, not server data, but they are large C++ code bases.
 - RDP's H.264 decoding (when it comes) runs in the worker, in C if it uses the system decoder; the
   sandbox is what protects against it.
+- The vault-client helper cannot wipe every copy of what it handles: hyper's read buffer,
+  rustls's record buffers, `serde_json`'s scratch buffer for escaped strings and the token's
+  header copy hold a secret until the helper ends after its request (4.5).
+- The OIDC callback listener is on the loopback address, which every program of this computer
+  can reach. A callback without this sign-in's `state` is refused, but the authorisation URL
+  that carries it is handed to the browser, whose command line the user's other programs can
+  read: such a program could sign in to the provider with its own account through that URL and
+  race the browser to the listener, signing the user in as someone else. That is malware
+  running as the user (10.4); the session header shows whom the token belongs to.
 - A user can allow reduced isolation on a kernel without Landlock; my-cm then says so on every
   session.
 
@@ -933,3 +1091,6 @@ nothing in `crates/` depends on the interface toolkit).
 | 2026-12-22 | Portal calls from a portal helper; the main process stays non-dumpable | 6 |
 | 2026-12-22 | Settings of a shared connection that act on the user's computer need local approval | 10.3 |
 | 2026-12-22 | RDP on `ironrdp-client`; H.264 by VA-API, then Cisco's binary with consent, then RemoteFX | 4.2 |
+| 2026-12-22 | HashiCorp Vault / OpenBao client (`crates/hashivault`): hyper 1's HTTP/1.1 connection API over the broker's socket; rustls with aws-lc-rs (post-quantum key exchange; AWS-LC's licence checked GPL-compatible), the system's CA store or a chosen CA file, no way to accept any certificate, `http://` only to this computer; bounded answers, same-server redirects only | 4.5, 9 |
+| 2026-12-22 | Vault OIDC sign-in as Vault's CLI does it (loopback callback, `localhost:8250` by default), with a client nonce, the `state` and `Host` checked by my-cm; Vault itself does PKCE and the ID-token nonce | 4.5 |
+| 2026-12-22 | Signed SSH certificates from Vault checked before use: key, principals, validity, time to live, serial, pinned CA | 4.5 |

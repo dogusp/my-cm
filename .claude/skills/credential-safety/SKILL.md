@@ -5,8 +5,11 @@ description: The invariants that keep my-cm's credentials (passwords, private ke
 
 # Credential safety
 
-The vault's format, cipher and KDF are an open decision (CLAUDE.md); this file gains them when
-they are chosen. The invariants hold whatever they are.
+The vault (decided 2026-12-22, ARCHITECTURE 3.2) is one file per user: Argon2id (256 MiB,
+3 passes, 4 lanes by default) and XChaCha20-Poly1305 wrapping a random vault key, deterministic
+CBOR contents; its byte layout, limits and save procedure are specified in `docs/VAULT-FORMAT.md`
+with test vectors in `crates/vault/tests/vectors/`. A change to the format is a new version there,
+with new vectors. The invariants below hold for every part of my-cm, the vault included.
 
 ## Invariants (must hold after every change)
 1. **One home.** A credential lives in the vault (or, for the vault's own key, the Secret Service)
