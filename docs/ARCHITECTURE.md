@@ -357,6 +357,11 @@ does not depend on them.
 
 ## 6. Desktop integration
 
+**Application ID `io.github.dogusp.MyCm`** (2026-12-22): reverse-DNS for the public GitHub
+repository, as Flatpak and the Desktop Entry Specification ask. The same string is the D-Bus
+name, the Wayland `app_id` and X11 `WM_CLASS`, the `.desktop` file name and, later, the Flatpak
+ID; the D-Bus object path is `/io/github/dogusp/MyCm`.
+
 Through freedesktop standards and portals only, so it works the same in KDE, GNOME and the rest,
 and inside Flatpak:
 
@@ -404,6 +409,10 @@ app/            the my-cm executable: interface and bridge
 tools/          test-server containers, scripts
 fuzz/           cargo-fuzz targets
 ```
+
+**One async runtime: tokio** (2026-12-22). russh and IronRDP's async client are built on it, and
+`zbus` and `ashpd` run on it through their tokio features, so the core, the workers and the
+platform code share one runtime instead of bridging two.
 
 Each crate has its own tests; the dependency direction is one-way (`app` → `core` → the rest;
 nothing in `crates/` depends on the interface toolkit).
@@ -494,4 +503,6 @@ nothing in `crates/` depends on the interface toolkit).
 | 2026-12-22 | SSH on russh with our known-hosts matcher, certificate checks, channel refusal, timeouts; `ssh2-config` | 4.1 |
 | 2026-12-22 | Terminal core `alacritty_terminal` with our caps on grid width, OSC length and combining marks | 4.4 |
 | 2026-12-22 | Interface: Qt Quick through cxx-qt (Slint failed the screen-reader test) | 5 |
+| 2026-12-22 | Application ID `io.github.dogusp.MyCm` | 6 |
+| 2026-12-22 | One async runtime: tokio | 8 |
 | 2026-12-22 | RDP on `ironrdp-client`; H.264 by VA-API, then Cisco's binary with consent, then RemoteFX | 4.2 |
