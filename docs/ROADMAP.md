@@ -51,6 +51,13 @@ confined, and CI is green.
   vault-client helper; live tests against both in containers.
 - Imports: `~/.ssh/config`, `.rdp`, Remmina, mRemoteNG, Remote Desktop Manager, CSV, in the
   import helper, fuzzed.
+- SSH host-key settings as connection fields (decided 2026-12-22, from the `ssh_config` reader
+  work): `HostKeyAlias`, `UserKnownHostsFile`, `GlobalKnownHostsFile` and `RevokedHostKeys`
+  become fields of an SSH connection and of each jump hop, covered by the Powers digest, instead
+  of being dropped on import. Dropping `HostKeyAlias` would look a key up under the wrong name
+  and show a "key changed" stop for a good server, which teaches people to replace keys. my-cm
+  writes only to its own known-hosts file; the others are read. The import screen decides how
+  to show the longer "not used" list (`NOT_CARRIED` now names every ignored keyword).
 
 ## M3: SSH terminal
 
@@ -137,9 +144,9 @@ Findings that are neither credential, security, data-loss nor crash problems wai
   `"hid\0"` now makes the whole list unusable, which stops every connection).
 - [ ] Key lists: skip only spaces and tabs at the start of a line, as `sshkey_in_file` does
   (`\r`, `\v`, `\f` lines make OpenSSH refuse the file; we skip them).
-- [ ] Remove leftover `.<name>*.tmp` files beside our known-hosts file while holding the
+- [x] Remove leftover `.<name>*.tmp` files beside our known-hosts file while holding the
   writers' lock (a crash between create and rename leaves one).
-- [ ] The in-process mutex is held during the 10 s `flock` retries, so a second thread can wait
+- [x] The in-process mutex is held during the 10 s `flock` retries, so a second thread can wait
   about 20 s before `Busy`: one deadline for both.
 
 **`crates/core` (to do when the core uses sources)**
@@ -159,5 +166,4 @@ Collected here so they can be done together at the end of a milestone.
 | M0 | Look at the desktop's accessibility bus with Claude: on 2026-12-22 it refused connections (`/run/user/1000/at-spi/bus_0`, three bus launchers running); the automated tests use a private bus instead | Orca needs the desktop's bus |
 | M1 (done 2026-12-22) | Create the public GitHub repository and allow the first push | CI runs there |
 | M5 | Download the Windows Server 2025 evaluation ISO and accept its licence, then follow `research/m0/protocols/RESULTS.md` section 4.1 (libvirt is already installed on this machine) | Kerberos, AVC444, auto-reconnect, RD Gateway and real Windows behaviour |
-| M3 | Say yes or no to sending the `vte` split-character fix upstream (an issue and a one-line pull request to alacritty/vte from the owner's GitHub account; ARCHITECTURE 4.4) | the hold-back in our filter goes away once a fixed `vte` is released |
 | M3 | With a FIDO2 security key: make `ed25519-sk` and `ecdsa-sk` keys and let the SSH probe sign with them (each needs a touch) | FIDO keys through ssh-agent |

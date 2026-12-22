@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["app", "crates/platform", "crates/ipc", "crates/model", "crates/sources"]
+members = ["app", "crates/platform", "crates/ipc", "crates/model", "crates/sources", "crates/sandbox", "crates/broker", "crates/worker", "crates/core"]
 # The M0 research projects are standalone and build on their own.
 exclude = ["research"]
 
@@ -70,11 +70,9 @@ uuid = { version = "1.29.3", default-features = false }
 # SSH trust and configuration (crates/hostkeys, crates/ssh-config), ARCHITECTURE section 4.1:
 # RustCrypto's `ssh-key` (the version russh 0.66.2 uses, pinned exactly like russh) parses and
 # verifies keys and host certificates; HMAC-SHA1 (`hmac`, `sha1`) matches hashed known_hosts
-# names and computes `%C`; `base64ct` is constant-time Base64. `ssh2-config` (measured against
-# `ssh -G` in M0) reads `ssh_config`; `glob` is the crate it expands `Include` with, so the
-# bounds check walks exactly the same files.
+# names and computes `%C`; `base64ct` is constant-time Base64. `ssh_config` is read by
+# crates/ssh-config's own reader (after OpenSSH 10.6p1's readconf.c), with no parser crate.
 base64ct = { version = "1.8.3", default-features = false }
-glob = "0.3.4"
 hmac = { version = "0.13.0", default-features = false }
 sha1 = { version = "0.11.0", default-features = false }
 # The `Verifier` trait, to check a host certificate's CA signature over the exact bytes received.
@@ -83,7 +81,6 @@ sha1 = { version = "0.11.0", default-features = false }
 rsa = { version = "=0.10.0", default-features = false }
 signature = { version = "3.0.0", default-features = false }
 ssh-key = { version = "=0.7.1", default-features = false }
-ssh2-config = { version = "=0.10.0", default-features = false }
 
 # The terminal core (crates/terminal), ARCHITECTURE section 4.4: `alacritty_terminal` pinned
 # exactly (its `Term` and `vte` only; no `serde` feature), as measured in `research/m0/terminal/`.

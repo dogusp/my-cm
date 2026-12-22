@@ -57,6 +57,20 @@ multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
 highlight = "all"
+# Session content must never reach a log. `vte` and `alacritty_terminal` emit `log` records that
+# can quote what a server sent; nothing may bridge `log` into our `tracing` output or print it.
+deny = [
+  { crate = "tracing-log", reason = "would route vte and alacritty_terminal `log` records (session content) into our logs" },
+  { crate = "env_logger", reason = "a `log` backend: session content must never be logged" },
+  { crate = "pretty_env_logger", reason = "a `log` backend: session content must never be logged" },
+  { crate = "simple_logger", reason = "a `log` backend: session content must never be logged" },
+  { crate = "log4rs", reason = "a `log` backend: session content must never be logged" },
+  { crate = "fern", reason = "a `log` backend: session content must never be logged" },
+  { crate = "flexi_logger", reason = "a `log` backend: session content must never be logged" },
+  { crate = "stderrlog", reason = "a `log` backend: session content must never be logged" },
+  { crate = "syslog", reason = "a `log` backend: session content must never be logged" },
+  { crate = "systemd-journal-logger", reason = "a `log` backend: session content must never be logged" },
+]
 
 [sources]
 # crates.io only: no git dependencies, no other registries.

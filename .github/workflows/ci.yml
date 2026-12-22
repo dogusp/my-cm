@@ -148,6 +148,17 @@ jobs:
         # Every test binary runs even after one fails, so one run shows every failure.
         run: cargo test --locked --workspace --no-fail-fast
 
+      - name: The shipped worker holds no test behaviour
+        if: matrix.toolchain == 'stable'
+        # my-cm-test-worker carries a marker string; the release my-cm-worker must not.
+        run: |
+          cargo build --locked --release -p my-cm-worker --all-targets
+          grep -aqF 'misbehaves on purpose; never ship' target/release/my-cm-test-worker
+          if grep -aqF 'misbehaves on purpose; never ship' target/release/my-cm-worker; then
+            echo "::error::the release my-cm-worker contains the test worker's behaviour"
+            exit 1
+          fi
+
       - name: Builds with the minimum supported Rust
         if: matrix.toolchain == 'msrv'
         run: cargo check --locked --workspace --all-targets
@@ -190,6 +201,35 @@ jobs:
       - name: Tests without the interface
         # The interface (my-cm) needs Qt 6.12 and runs in the Fedora job.
         run: cargo test --locked --workspace --exclude my-cm --no-fail-fast
+
+  # The sandbox and the worker on 64-bit ARM: the seccomp filter is per architecture (its golden
+  # file for aarch64), and the worker's start makes raw system calls whose numbers differ.
+  sandbox-arm64:
+    name: Sandbox on arm64 (Ubuntu 24.04 host)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Show the toolchain and what the kernel offers the sandbox
+        run: |
+          rustc --version --verbose
+          .github/scripts/sandbox-environment.sh user-namespaces
+
+      - name: Sandbox and worker tests
+        run: cargo test --locked -p my-cm-sandbox -p my-cm-worker --no-fail-fast
 
   # Licences, advisories, duplicate versions and sources of the main workspace and of the fuzz
   # workspace (deny.toml). cargo-deny reads the same RustSec database as cargo-audit, with one

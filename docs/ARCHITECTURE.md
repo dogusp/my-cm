@@ -140,10 +140,18 @@ How it is built (`crates/sandbox`, 2026-12-22):
   `PR_SET_DUMPABLE` 0. Both were found by the security reviews and proven (30 of 30 workers
   seized in the second case), and the tests now attach from an unrelated process during
   confinement and after it and must always be refused.
-- **Namespaces inside the worker**: one `unshare` of the user namespace, then a short-lived child
-  of the still single-threaded worker writes `setgroups deny` and identity ID maps for the shared
-  namespace (a non-dumpable process cannot write its own maps) and exits; then mount, IPC,
-  network, UTS and cgroup namespaces. No PID namespace: a worker can neither fork, signal others
+- **Namespaces inside the worker**: a non-dumpable process cannot write its own ID maps, and a
+  forked helper that turned dumpable to write them was a copy of the worker's memory any program
+  of the user could read (shown by the review). So the still single-threaded worker forks a child
+  that, using raw system calls only and still non-dumpable, executes the worker program afresh in
+  its map-writer role; that fresh image, holding nothing of the worker, creates the user
+  namespace, writes `setgroups deny` and identity ID maps, and sends the namespace back as a
+  descriptor. The worker checks it (a user namespace, owned by the user, whose parent is the
+  worker's own; its ID maps exactly the worker's one user and group), joins it with `setns`,
+  checks its identity, and only then makes mount, IPC,
+  network, UTS and cgroup namespaces. The worker waits at most 5 s for the writer, then kills it
+and reaps it if it can (a writer held by another program's tracer stays a harmless zombie). The worker's
+  memory stays owned by the original namespace throughout. No PID namespace: a worker can neither fork, signal others
   nor read `/proc`, and PID 1 would change how it dies. The worker uses the namespace's
   capabilities once: host name `my-cm`, a new `tmpfs` root holding only the allowed folders, each
   bound in (`open_tree` with `AT_RECURSIVE`, checked to be the same directory,
@@ -243,8 +251,9 @@ Short-lived confined processes with the same sandbox, for the other untrusted pa
   53 is reached, nor UDP below ABI 10. It always has a file wall and never runs with reduced
   isolation: without Landlock it gets a user and mount namespace whose empty root holds only the
   resolver's files (the host network kept), and where neither exists it does not run and names
-  do not resolve (addresses typed as numbers still connect). Below Landlock ABI 4 its network is
-  not limited; it can read nothing worth sending. An exploited resolver can still read
+  do not resolve (addresses typed as numbers still connect). Below Landlock ABI 4 (TCP) and 10
+  (UDP) its network is not limited: it can reach any port of any host, services on this computer
+  included, though it can read nothing worth sending. An exploited resolver can still read
   `/etc/hosts` and the resolver files, list interface addresses, routes and neighbours through
   `NETLINK_ROUTE`, send TCP and UDP to port 53 and UDP to port 0 of any host, bind abstract Unix
   names while it lives and test whether any path exists. One lookup per family, at most 16 addresses each, at most 16
@@ -427,7 +436,8 @@ hashes) and plain key lists are read with bounds and fuzzed, and a revocation fi
 but missing or damaged stops every connection, as in OpenSSH. RSA keys of 1,024 to 16,384 bits
 are accepted as in OpenSSH. Bounds: known-hosts lines 64 KiB, files 64 MiB, key blobs 32 KiB,
 256 principals, revocation lists 16 MiB; ssh_config files regular and at most 1 MiB, `Include`
-at most 16 deep and 256 files.
+at most 16 deep and 256 files, one pass at most 16 MiB of configuration, one `Include` pattern
+at most 65,536 directory entries looked at.
 
 **`ssh_config` gets our own reader** (decided 2026-12-22), following OpenSSH 10.6's
 `readconf.c`: its tokeniser (`argv_split`), `Host` and every `Match` criterion with the active
@@ -439,9 +449,16 @@ the same descriptor its type, size and owner were checked on (OpenSSH's owner an
 `ssh2-config`, used first, re-opened include files itself after our checks (a FIFO or
 `/dev/zero` behind a tokenising difference hung or exhausted memory), lost the order of
 `ProxyJump` and `ProxyCommand`, approximated `Match user` and brought an MPL-2.0 dependency; an
-upstream callback would have fixed only the first. Until the reader lands, the include walk
-tokenises exactly as `ssh2-config` does (a differential property test), refuses `**` and checks
-every file on its open descriptor: an interim measure, never released. `ssh -G` is the oracle:
+upstream callback would have fixed only the first. The reader lives in `crates/ssh-config`
+(lexer, keyword table, `match.c` patterns, our own `glob(3)`, the passes) and reads files
+through a small provider trait: the real one opens without blocking and reads from the checked
+descriptor, an in-memory one serves tests, fuzzing and imported bundles. It is lenient only
+where OpenSSH's answer depends on how it was built: a keyword 10.6 does not know is reported,
+not refused (Fedora adds `GSSAPIKexAlgorithms`), algorithm names are checked as lists,
+forwarding specifications by their arguments. `Match exec`, `localnetwork` and `version` are
+never run or looked up: a block they would decide does not apply, and the criterion is
+reported. Jump hops are resolved and their host and user checked, so a chain `ssh` would refuse
+on connecting is refused here at once. `ssh -G` is the oracle:
 comparison tests on fixed files and a property test on generated ones. `~/.ssh/config` and then
 `/etc/ssh/ssh_config` are resolved, as `ssh` does. For an import or a shared source, `${VAR}`
 sees no environment and every `%`, `${}` or `~` expansion is reported; options that apply but
@@ -581,8 +598,14 @@ before `vte` does:
   between two reads loses the byte after it when an incomplete sequence follows, so an ESC can be
   lost and a query printed as text. Until a fixed `vte` is released, the filter holds back a
   trailing incomplete UTF-8 sequence (at most 3 bytes) until the next read; with it the stream
-  parses exactly like an unsplit one. The fix is to be sent upstream and the hold-back removed
-  when it is released.
+  parses exactly like an unsplit one; a review confirmed the hold-back is correct. The owner
+  approved it as the lasting answer and decided not to report the bug upstream (2026-12-22):
+  `vte` stays pinned to 0.15.0, and a new version is taken only after the differential test
+  shows whether the hold-back is still needed.
+- **An `alacritty_terminal` 0.26.0 bug, guarded** (found by fuzzing): a block selection that
+  starts right of the last column makes `selection_to_string` index past the grid and panic.
+  `Terminal::selection_range` drops such ranges before anything reads the grid with them. Not
+  reported upstream (the owner, 2026-12-22).
 
 ## 5. Interface: Qt Quick through cxx-qt (measured 2026-12-22, `research/m0/toolkit/`)
 
@@ -764,8 +787,6 @@ nothing in `crates/` depends on the interface toolkit).
   | `hmac`, `sha1` | 0.13, 0.11 | MIT/Apache-2.0 | hostkeys, ssh-config | hashed known-hosts names (HMAC-SHA1) and ssh's `%C`, both fixed by OpenSSH |
   | `base64ct` | 1 | MIT/Apache-2.0 | hostkeys | constant-time Base64 of keys and fingerprints |
   | `signature` | 3 | MIT/Apache-2.0 | hostkeys | the verification traits `ssh-key` uses |
-  | `ssh2-config` | =0.10.0 | MIT | ssh-config | `ssh_config` parsing, `Include` and `Match` (4.1); its `dirs` dependency brings `option-ext` (MPL-2.0, allowed for that crate only) |
-  | `glob` | 0.3 | MIT/Apache-2.0 | ssh-config | `Include` patterns |
 
   System libraries the app links: Qt 6.12 (Core, Gui, Qml, Quick, Quick Shapes, Quick Templates;
   Quick Test for tests only), `libxcb` for X11 startup notification; the private Qt Wayland client
@@ -832,10 +853,13 @@ nothing in `crates/` depends on the interface toolkit).
 
 ### 10.5 Residual risks, said plainly
 
-- A program of the user can race to write a new worker's user-namespace ID maps before the
-  worker's map writer does (the writer is a fresh image holding nothing of the worker, but it
-  must be writable by the user to do its job). The namespace wall then fails, Landlock still
-  holds, and the worker's report names the step that failed.
+- A program of the user can stop a new worker's map writer, write its ID maps first, or hand the
+  worker a user namespace of its own making (the writer is a fresh image holding nothing of the
+  worker, but it must be dumpable to write its own maps). The namespace wall then fails and the
+  report names the step, or, for a namespace that passes the checks, the worker runs in it with
+  every wall standing: the review showed that the namespace's owner still cannot trace the
+  worker, read its memory or descriptors, or enter its mount or network namespace, because the
+  worker stays non-dumpable and its memory belongs to the original namespace.
 - Text a server hides (concealed, or the same colour as its background) is copied with the rest:
   the classic attack of copying a harmless-looking command from a hostile terminal and pasting it
   into another session. my-cm marks such a copy and the paste review says so, but cannot know
@@ -879,7 +903,7 @@ nothing in `crates/` depends on the interface toolkit).
 | 2026-12-22 | Our own `ssh_config` reader following `readconf.c`, replacing `ssh2-config`; revocation lists honoured | 4.1 |
 | 2026-12-22 | Host keys checked in the main process (`crates/hostkeys`), the one server-written structure it decodes; known hosts written in clear | 2.1, 4.1 |
 | 2026-12-22 | Terminal core `alacritty_terminal` with our caps on grid width, OSC length and combining marks | 4.4 |
-| 2026-12-22 | Terminal replies never echo server data; no OSC 52; Kitty keyboard off; the `vte` split-character bug worked around until fixed upstream | 4.4 |
+| 2026-12-22 | Terminal replies never echo server data; no OSC 52; Kitty keyboard off; the `vte` split-character bug worked around by a hold-back in our filter, approved by the owner, not reported upstream | 4.4 |
 | 2026-12-22 | Interface: Qt Quick through cxx-qt (Slint failed the screen-reader test) | 5 |
 | 2026-12-22 | Application ID `io.github.dogusp.MyCm` | 6 |
 | 2026-12-22 | One async runtime: tokio | 8 |

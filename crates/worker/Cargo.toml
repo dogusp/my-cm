@@ -1,0 +1,61 @@
+[package]
+name = "my-cm-worker"
+description = "my-cm's confined session worker and the contract the main process starts it by"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+# The two binaries are listed below; the test worker must never be built by default.
+autobins = false
+
+[lints]
+workspace = true
+
+[features]
+# Builds `my-cm-test-worker`, the misbehaving worker of the tests. It changes nothing in the
+# library or in `my-cm-worker`; only this package's dev-dependency on itself turns it on.
+test-support = []
+
+# The worker the application ships.
+[[bin]]
+name = "my-cm-worker"
+path = "src/main.rs"
+
+# The tests' misbehaving worker; never installed.
+[[bin]]
+name = "my-cm-test-worker"
+path = "src/test_worker/main.rs"
+required-features = ["test-support"]
+# The shared worker code's unit tests run once, in `my-cm-worker`.
+test = false
+
+[dependencies]
+# The resolver role: the broker's resolver helper runs in this executable.
+my-cm-broker = { path = "../broker" }
+# The channel to the main process: handshake, Ready and Fatal reports, commands.
+my-cm-ipc = { path = "../ipc" }
+# Confinement: `confine` with the role's policy before anything is read from a server.
+my-cm-sandbox = { path = "../sandbox" }
+# `_exit` in the panic hook, which must end the process without running any more of its code
+# (rustix offers it only in its unstable `runtime` module), and `fcntl` on a bare descriptor
+# number before it may be borrowed.
+libc.workspace = true
+# The channel descriptor's flags, the panic hook's one non-blocking send, and the dump settings
+# that come first in `main`.
+rustix = { workspace = true, features = ["std", "net", "process"] }
+thiserror.workspace = true
+# The session's runtime: current-thread, started after confinement.
+tokio = { workspace = true, features = ["rt", "net", "time"] }
+
+[dev-dependencies]
+# The lifecycle tests drive both binaries through the main process's session manager.
+my-cm-core = { path = "../core" }
+# Builds `my-cm-test-worker` for this package's tests (and only for them).
+my-cm-worker = { path = ".", features = ["test-support"] }
+# Folders for the test worker's behaviour links, inside the target folder.
+tempfile.workspace = true
+proptest = { workspace = true, features = ["std"] }
+rustix = { workspace = true, features = ["std", "net", "process", "fs"] }
+tokio = { workspace = true, features = ["rt", "net", "time", "macros", "sync"] }

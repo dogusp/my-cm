@@ -248,16 +248,29 @@ impl AsyncMainEndpoint {
         self.send(&ToWorker::Shutdown)
     }
 
-    /// Hands a connected socket to the worker (the broker's part).
+    /// Hands a connected socket to the worker (the broker's part). Only once the worker reported
+    /// [`WorkerEvent::Ready`]: before that it may not have confined itself, and a socket must
+    /// never reach an unconfined worker ([`Error::NotRunning`]).
     pub fn send_socket(&mut self, id: SocketId, socket: impl AsFd) -> Result<(), Error> {
+        self.require_running("ConnectedSocket")?;
         let bytes = ToWorker::ConnectedSocket { id }.encode()?;
         self.channel.try_send_packet(&bytes, &[socket.as_fd()])
     }
 
-    /// Hands a frame's buffer back to the worker, once its rectangles are copied.
+    /// Hands a frame's buffer back to the worker, once its rectangles are copied. Only while the
+    /// session runs ([`Error::NotRunning`]).
     pub fn release(&mut self, frame: HeldFrame) -> Result<(), Error> {
+        self.require_running("BufferReleased")?;
         let message = self.frames.release(frame)?;
         self.send(&message)
+    }
+
+    fn require_running(&self, message: &'static str) -> Result<(), Error> {
+        if self.phase == Phase::Running {
+            Ok(())
+        } else {
+            Err(Error::NotRunning { message })
+        }
     }
 
     /// Receives the next event from the worker, checked. Cancel safe: a dropped call has taken
@@ -503,7 +516,7 @@ mod tests {
     use crate::BoundedString;
     use crate::bounded::BoundedVec;
     use crate::error::FdRejection;
-    use crate::message::{FatalKind, LandlockStatus};
+    use crate::message::{FatalKind, LandlockStatus, NamespaceStatus};
     use crate::shm::{PixelFormat, WritableBuffer};
 
     const DEADLINE: Duration = Duration::from_secs(10);
@@ -511,7 +524,7 @@ mod tests {
     const REPORT: SandboxReport = SandboxReport {
         landlock: LandlockStatus::Enforced { abi: 6 },
         seccomp: true,
-        namespaces: false,
+        namespaces: NamespaceStatus::NetworkOnly { step: 3, errno: 1 },
     };
 
     /// A main endpoint after the handshake, and the worker's raw channel.
@@ -814,11 +827,41 @@ mod tests {
     async fn the_worker_refuses_a_non_socket_as_a_socket() -> Result<(), Error> {
         let (mut main, worker) = both().await?;
         let mut worker = worker;
+        worker.ready(REPORT).await?;
+        assert!(matches!(main.recv().await?, WorkerEvent::Ready(REPORT)));
         let (pipe, _keep) = std::io::pipe()?;
         main.send_socket(SocketId(1), &pipe)?;
         assert!(matches!(
             worker.recv().await,
             Err(Error::FdRejected(FdRejection::NotASocket))
+        ));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn no_socket_reaches_a_worker_before_it_is_ready() -> Result<(), Error> {
+        let (mut main, mut worker) = both().await?;
+        let (pipe, _keep) = std::io::pipe()?;
+        assert!(matches!(
+            main.send_socket(SocketId(1), &pipe),
+            Err(Error::NotRunning {
+                message: "ConnectedSocket"
+            })
+        ));
+        // Nothing was sent: the worker's next message is the shutdown.
+        main.shutdown()?;
+        assert!(matches!(worker.recv().await?, MainCommand::Shutdown));
+        // After a fatal report the session no longer runs either.
+        worker
+            .fatal(FatalReport {
+                kind: FatalKind::Internal,
+                detail: BoundedString::truncating("stop"),
+            })
+            .await?;
+        assert!(matches!(main.recv().await?, WorkerEvent::Fatal(_)));
+        assert!(matches!(
+            main.send_socket(SocketId(1), &pipe),
+            Err(Error::NotRunning { .. })
         ));
         Ok(())
     }

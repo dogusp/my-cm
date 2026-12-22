@@ -1,0 +1,55 @@
+[package]
+name = "my-cm-broker"
+description = "The broker of my-cm's main process: resolves host names and opens the TCP connections session workers are handed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Exposes the resolver helper's answer decoder to the cargo-fuzz targets in `fuzz/`
+# (`my_cm_broker::fuzzing`, hidden from the documentation); never enabled by the application.
+fuzzing = []
+
+[dependencies]
+# The connection attempts of one connect race in one future (Happy Eyeballs), so dropping that
+# future closes every socket still connecting; no spawned task outlives a cancelled connect.
+futures-util = { workspace = true, features = ["alloc"] }
+# `getaddrinfo(3)`, the system resolver (nsswitch, /etc/hosts, systemd-resolved), called once per
+# address family in the resolver helper; rustix does not wrap NSS.
+libc.workspace = true
+# Starts the resolver helper: clone3 with a pidfd, a cleared environment, only the given
+# descriptors; kills and reaps it when its handle is dropped.
+my-cm-sandbox = { path = "../sandbox" }
+# Socket options (TCP_NODELAY, keep-alive, TCP_USER_TIMEOUT, IPV6_V6ONLY), errno classification,
+# the interface-name lookup of IPv6 zone ids, the helper's socket pair and its hardening
+# (no_new_privs, non-dumpable, resource limits), without unsafe code of our own.
+rustix = { workspace = true, features = ["std", "net", "process", "thread"] }
+thiserror.workspace = true
+# Non-blocking connects on the reactor, timers, the blocking pool for starting helpers, and the
+# semaphore that bounds how many run at once.
+tokio = { workspace = true, features = ["net", "rt", "time", "macros", "sync"] }
+# One debug line per connect for the session's log (ARCHITECTURE section 7).
+tracing.workspace = true
+
+[dev-dependencies]
+my-cm-ipc = { path = "../ipc" }
+proptest = { workspace = true, features = ["std"] }
+rustix = { workspace = true, features = ["std", "net", "fs"] }
+tokio = { workspace = true, features = ["net", "rt", "time", "macros", "test-util", "io-util"] }
+
+# Both re-execute their own binary as the resolver helper (and `handover` also as a session
+# worker), which the libtest harness cannot do, so they have their own `main` (as crates/ipc's
+# `child_process`).
+[[test]]
+name = "connect"
+harness = false
+
+[[test]]
+name = "handover"
+harness = false

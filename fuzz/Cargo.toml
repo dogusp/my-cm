@@ -15,6 +15,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4.13"
+my-cm-broker = { path = "../crates/broker", features = ["fuzzing"] }
 my-cm-ipc = { path = "../crates/ipc" }
 my-cm-sources = { path = "../crates/sources" }
 
@@ -35,6 +36,20 @@ bench = false
 [[bin]]
 name = "source_file"
 path = "fuzz_targets/source_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "broker_host_parse"
+path = "fuzz_targets/broker_host_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "resolver_answer"
+path = "fuzz_targets/resolver_answer.rs"
 test = false
 doc = false
 bench = false

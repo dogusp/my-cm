@@ -1,0 +1,227 @@
+[base]
+brk
+clock_getres
+clock_gettime
+clock_nanosleep
+clone { arg_index: 0, arg_len: Dword, operator: Eq, value: 4001536 }
+clone { arg_index: 0, arg_len: Dword, operator: Eq, value: 8195840 }
+clone3
+close
+close_range
+dup
+x86_64: dup2
+dup3
+epoll_create1
+epoll_ctl
+epoll_pwait
+epoll_pwait2
+x86_64: epoll_wait
+errno 38: clone3
+errno 38: openat2
+eventfd2
+exit
+exit_group
+fallocate { arg_index: 1, arg_len: Dword, operator: Eq, value: 0 }
+fcntl { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }
+fcntl { arg_index: 1, arg_len: Dword, operator: Eq, value: 1030 }
+fcntl { arg_index: 1, arg_len: Dword, operator: Eq, value: 1033 }
+fcntl { arg_index: 1, arg_len: Dword, operator: Eq, value: 1034 }
+fcntl { arg_index: 1, arg_len: Dword, operator: Eq, value: 2 }
+fcntl { arg_index: 1, arg_len: Dword, operator: Eq, value: 3 }
+fcntl { arg_index: 1, arg_len: Dword, operator: Eq, value: 4 }
+fstat
+fstatfs
+ftruncate
+futex { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294966911), value: 0 }
+futex { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294966911), value: 1 }
+futex { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294966911), value: 10 }
+futex { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294966911), value: 9 }
+getegid
+geteuid
+getgid
+getpeername
+getpid
+getrandom
+getsockname
+getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 3 }
+getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 30 }
+getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 38 }
+getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 39 }
+getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 4 }
+getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 7 }
+getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 8 }
+getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 9 }
+getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 1 }
+getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 18 }
+getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 4 }
+getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 5 }
+getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 6 }
+gettid
+gettimeofday
+getuid
+ioctl { arg_index: 1, arg_len: Dword, operator: Eq, value: 21505 }
+ioctl { arg_index: 1, arg_len: Dword, operator: Eq, value: 21523 }
+ioctl { arg_index: 1, arg_len: Dword, operator: Eq, value: 21531 }
+ioctl { arg_index: 1, arg_len: Dword, operator: Eq, value: 21537 }
+ioctl { arg_index: 1, arg_len: Dword, operator: Eq, value: 21584 }
+ioctl { arg_index: 1, arg_len: Dword, operator: Eq, value: 21585 }
+lseek
+madvise { arg_index: 2, arg_len: Dword, operator: Ne, value: 9 }
+memfd_create { arg_index: 1, arg_len: Qword, operator: MaskedEq(20), value: 0 }
+mmap { arg_index: 2, arg_len: Qword, operator: MaskedEq(4), value: 0 }
+mprotect { arg_index: 2, arg_len: Qword, operator: MaskedEq(4), value: 0 }
+mremap
+munmap
+nanosleep
+newfstatat
+x86_64: open { arg_index: 1, arg_len: Dword, operator: MaskedEq(4194368), value: 0 }
+x86_64: open { arg_index: 2, arg_len: Dword, operator: MaskedEq(3657), value: 0 }
+openat { arg_index: 2, arg_len: Dword, operator: MaskedEq(4194368), value: 0 }
+openat { arg_index: 3, arg_len: Dword, operator: MaskedEq(3657), value: 0 }
+openat2
+pipe2
+x86_64: poll
+ppoll
+prctl { arg_index: 0, arg_len: Dword, operator: Eq, value: 1398164801 }
+prctl { arg_index: 0, arg_len: Dword, operator: Eq, value: 15 }
+prctl { arg_index: 0, arg_len: Dword, operator: Eq, value: 16 }
+prctl { arg_index: 0, arg_len: Dword, operator: Eq, value: 3 }
+pread64
+prlimit64 { arg_index: 0, arg_len: Qword, operator: Eq, value: 0 }, { arg_index: 2, arg_len: Qword, operator: Eq, value: 0 }
+pwrite64
+read
+readv
+recvfrom
+recvmsg
+restart_syscall
+rseq
+rt_sigaction
+rt_sigprocmask
+rt_sigreturn
+sched_getaffinity
+sched_yield
+sendmsg
+sendto { arg_index: 4, arg_len: Qword, operator: Eq, value: 0 }
+set_robust_list
+set_tid_address
+shutdown
+sigaltstack
+statx
+tgkill { arg_index: 0, arg_len: Dword, operator: Eq, value: 1234 }
+uname
+write
+writev
+[no folders]
+x86_64: + errno 13: open
++ errno 13: openat
+[FolderFiles]
++ fchmod { arg_index: 1, arg_len: Dword, operator: MaskedEq(3657), value: 0 }
++ fcntl { arg_index: 1, arg_len: Dword, operator: Eq, value: 36 }
++ fcntl { arg_index: 1, arg_len: Dword, operator: Eq, value: 37 }
++ fcntl { arg_index: 1, arg_len: Dword, operator: Eq, value: 38 }
++ fcntl { arg_index: 1, arg_len: Dword, operator: Eq, value: 5 }
++ fcntl { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }
++ fcntl { arg_index: 1, arg_len: Dword, operator: Eq, value: 7 }
++ fdatasync
++ flock
++ fsync
++ getdents64
++ mkdirat
++ renameat
++ renameat2
++ unlinkat
++ utimensat
+[AcceptConnections]
++ accept4
+[SocketOptions]
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 7 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 8 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 9 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 1 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 18 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 4 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 5 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 6 }
+[resolver]
+x86_64: + access
++ bind
++ connect
++ errno 95: fgetxattr
++ errno 95: fsetxattr
++ faccessat
++ faccessat2
++ fgetxattr
++ fsetxattr
++ getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 270 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 9 }
++ ioctl { arg_index: 1, arg_len: Dword, operator: Eq, value: 35123 }
++ recvmmsg
++ sendmmsg
++ sendto
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 0 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 11 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 7 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 8 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 9 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 270 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 11 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 270 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 12 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 270 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 3 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 41 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 25 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 1 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 18 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 4 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 5 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 6 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 10 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 10 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 6 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 10 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 10 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 17 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 16 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 16 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 3 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 2 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 2 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 6 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 2 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 2 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 17 }
+- sendto { arg_index: 4, arg_len: Qword, operator: Eq, value: 0 }
+[resolver without unix sockets]
+x86_64: + access
++ bind
++ connect
++ errno 95: fgetxattr
++ errno 95: fsetxattr
++ errno 97: socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 1 }
++ faccessat
++ faccessat2
++ fgetxattr
++ fsetxattr
++ getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 270 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 9 }
++ ioctl { arg_index: 1, arg_len: Dword, operator: Eq, value: 35123 }
++ recvmmsg
++ sendmmsg
++ sendto
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 0 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 11 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 7 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 8 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 9 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 270 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 11 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 270 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 12 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 270 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 3 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 41 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 25 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 1 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 18 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 4 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 5 }
++ setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 6 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 6 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 10 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 10 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 6 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 10 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 10 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 17 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 16 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 16 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 3 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 2 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 2 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 6 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 2 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
++ socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 2 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 17 }
+- sendto { arg_index: 4, arg_len: Qword, operator: Eq, value: 0 }

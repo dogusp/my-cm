@@ -1,0 +1,42 @@
+[package]
+name = "my-cm-core"
+description = "The core of my-cm's main process: application state and the session manager, without the interface toolkit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The resolver helper's launch description (`SessionManager::resolver_helper`); the broker
+# itself is driven by the core from M3 on.
+my-cm-broker = { path = "../broker" }
+# The channel to each worker: handshake with a deadline, checked events, liveness and shutdown.
+my-cm-ipc = { path = "../ipc" }
+# The one rule for text shown on one line (`is_plain_line`), for what a worker writes in an
+# error. The core will hold the connection model itself from M2 on.
+my-cm-model = { path = "../model" }
+# Spawning the worker (clone3 + execve, cleared environment, pidfd), the kernel probe, the
+# Landlock threshold.
+my-cm-sandbox = { path = "../sandbox" }
+# The worker's launch contract only (executable name, channel descriptor, command line, exit
+# statuses); none of the worker's own code.
+my-cm-worker = { path = "../worker" }
+# `pidfd_send_signal` with signal 0 (rustix has no signal 0) for the check of the kernel's view
+# of a worker after it is ready.
+libc.workspace = true
+thiserror.workspace = true
+# The supervisor task per session, its timers, the pidfd on the reactor, the spawn on the
+# blocking pool, and the channels to the interface.
+tokio = { workspace = true, features = ["rt", "net", "time", "sync", "macros"] }
+# Session lifecycle lines for the session's log (ARCHITECTURE section 7): ids, process ids and
+# outcomes, never content.
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt", "net", "time", "sync", "macros", "test-util"] }

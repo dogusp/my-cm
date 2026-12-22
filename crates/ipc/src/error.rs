@@ -115,6 +115,14 @@ pub enum Error {
     #[error("file descriptor refused")]
     FdRejected(#[from] FdRejection),
 
+    /// The main process tried to send something that needs a running session (a socket, a
+    /// released buffer) before the worker reported it is ready, or after it stopped.
+    #[error("cannot send {message} while the worker is not running its session")]
+    NotRunning {
+        /// The message that was not sent.
+        message: &'static str,
+    },
+
     /// The async types need a Tokio runtime with I/O and time enabled, and none is running on
     /// this thread.
     #[error("no Tokio runtime is running on this thread")]

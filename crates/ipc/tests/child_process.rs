@@ -26,8 +26,9 @@ use std::time::Duration;
 
 use my_cm_ipc::{
     AsyncMainEndpoint, BufferGeometry, BufferId, Channel, Error, FdRejection, FromWorker,
-    LandlockStatus, MAX_FDS_PER_PACKET, MAX_PACKET_BYTES, MainCommand, PROTOCOL_VERSION,
-    PixelFormat, SandboxReport, SocketId, WorkerEndpoint, WorkerEvent, WritableBuffer,
+    LandlockStatus, MAX_FDS_PER_PACKET, MAX_PACKET_BYTES, MainCommand, NamespaceStatus,
+    PROTOCOL_VERSION, PixelFormat, SandboxReport, SocketId, WorkerEndpoint, WorkerEvent,
+    WritableBuffer,
 };
 use rustix::fs::{MemfdFlags, SealFlags};
 use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags};
@@ -55,7 +56,7 @@ const DEADLINE: Duration = Duration::from_secs(30);
 const REPORT: SandboxReport = SandboxReport {
     landlock: LandlockStatus::Enforced { abi: 6 },
     seccomp: true,
-    namespaces: true,
+    namespaces: NamespaceStatus::Full,
 };
 
 /// libtest's options that take a value.

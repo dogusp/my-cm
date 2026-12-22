@@ -1,0 +1,38 @@
+[package]
+name = "my-cm-sandbox"
+description = "Confinement of my-cm's session workers and helpers: process hygiene, Landlock, seccomp-bpf and namespaces"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Test-only switches (`Policy::without_landlock_for_tests`). Turned on only by this crate's own
+# dev-dependency on itself below; no other crate may enable it.
+test-switches = []
+
+[dependencies]
+landlock.workspace = true
+libc.workspace = true
+rustix = { workspace = true, features = ["std", "fs", "mm", "mount", "process", "system", "thread", "pipe", "net"] }
+seccompiler.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+my-cm-sandbox = { path = ".", features = ["test-switches"] }
+proptest = { workspace = true, features = ["std"] }
+rustix = { workspace = true, features = ["std", "fs", "mm", "net", "process", "pipe", "rand", "system", "thread"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time"] }
+
+# The confinement tests re-execute their own binary as the confined worker, so they need their own
+# `main` (libtest runs every test on a thread of its own, and a process must be single-threaded to
+# confine itself).
+[[test]]
+name = "confinement"
+harness = false

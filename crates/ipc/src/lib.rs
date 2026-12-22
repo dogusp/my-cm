@@ -46,7 +46,7 @@ pub use fds::ConnectedSocket;
 pub use frames::{FrameTarget, HeldFrame};
 pub use message::{
     BufferId, DamageRect, FatalKind, FatalReport, FromWorker, LandlockStatus, MAX_BUFFERS,
-    MAX_DAMAGE_RECTS, MAX_FATAL_DETAIL_BYTES, SandboxReport, SocketId, ToWorker,
+    MAX_DAMAGE_RECTS, MAX_FATAL_DETAIL_BYTES, NamespaceStatus, SandboxReport, SocketId, ToWorker,
 };
 pub use shm::{
     BufferGeometry, MAX_BUFFER_BYTES, MAX_DIMENSION, PixelFormat, ReadOnlyBuffer, WritableBuffer,
@@ -54,7 +54,10 @@ pub use shm::{
 
 /// The version of the message protocol. Both sides send it in their first message and stop on a
 /// mismatch ([`Error::VersionMismatch`]); it changes whenever an encoded message changes.
-pub const PROTOCOL_VERSION: u32 = 1;
+///
+/// 2 (2026-12-22): [`SandboxReport`] carries the namespace facts ([`NamespaceStatus`]) instead of
+/// one flag.
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// The largest packet either side sends or accepts, in bytes. Bulk data never travels in
 /// messages: framebuffers go through shared memory.

@@ -359,17 +359,47 @@ impl From<DamageRect> for RectWire {
     }
 }
 
-/// The confinement a worker achieved, sent in [`FromWorker::Ready`]. The main process decides
-/// from it whether the session may start (ARCHITECTURE section 2.2: without Landlock or
-/// namespaces, only if the user allowed reduced isolation) and what the session header says.
+/// The confinement a worker achieved, sent in [`FromWorker::Ready`]: **facts, never a verdict**.
+/// The main process works out from them which walls stand (the file system, the network) and so
+/// whether the session may start (ARCHITECTURE section 2.2: with a wall missing, only if the user
+/// allowed reduced isolation) and what the session header says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SandboxReport {
     /// Landlock's state.
     pub landlock: LandlockStatus,
     /// Whether the seccomp-bpf filter is installed.
     pub seccomp: bool,
-    /// Whether the worker runs in its own user, mount, PID, IPC and network namespaces.
-    pub namespaces: bool,
+    /// The worker's namespaces.
+    pub namespaces: NamespaceStatus,
+}
+
+/// The state of a worker's namespaces (user, mount, IPC, network, UTS and cgroup, entered by the
+/// worker itself; there is no PID namespace).
+///
+/// `step` names the set-up step that failed by a number the worker and the main process agree on
+/// (`my_cm_worker::namespace_step`), so no text travels; `errno` is the kernel's error number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NamespaceStatus {
+    /// The worker's policy did without namespaces.
+    NotUsed,
+    /// The namespaces could not be entered (user namespaces are not available): no wall.
+    NotEntered {
+        /// The step that failed.
+        step: u8,
+        /// The kernel's error number.
+        errno: i32,
+    },
+    /// The namespaces were entered, so the worker has no network, but the empty root could not be
+    /// made: the file system is not walled off by them.
+    NetworkOnly {
+        /// The step that failed.
+        step: u8,
+        /// The kernel's error number.
+        errno: i32,
+    },
+    /// The whole namespace wall: no network, an empty read-only root holding only the allowed
+    /// folders.
+    Full,
 }
 
 /// Landlock's state in a worker.
@@ -437,6 +467,17 @@ mod tests {
         })
     }
 
+    fn arb_namespaces() -> impl Strategy<Value = NamespaceStatus> {
+        prop_oneof![
+            Just(NamespaceStatus::NotUsed),
+            (any::<u8>(), any::<i32>())
+                .prop_map(|(step, errno)| NamespaceStatus::NotEntered { step, errno }),
+            (any::<u8>(), any::<i32>())
+                .prop_map(|(step, errno)| NamespaceStatus::NetworkOnly { step, errno }),
+            Just(NamespaceStatus::Full),
+        ]
+    }
+
     fn arb_report() -> impl Strategy<Value = SandboxReport> {
         (
             prop_oneof![
@@ -444,7 +485,7 @@ mod tests {
                 any::<u8>().prop_map(|abi| LandlockStatus::Enforced { abi })
             ],
             any::<bool>(),
-            any::<bool>(),
+            arb_namespaces(),
         )
             .prop_map(|(landlock, seccomp, namespaces)| SandboxReport {
                 landlock,
