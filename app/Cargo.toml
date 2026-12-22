@@ -1,0 +1,53 @@
+[package]
+name = "my-cm"
+description = "A connection manager for Linux: SSH, RDP and VNC in one window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+# The library holds everything (bridge, view state, C++ glue) so the integration tests, the QML
+# tests among them, link the same code as the executable.
+[lib]
+name = "my_cm"
+path = "src/lib.rs"
+
+[[bin]]
+name = "my-cm"
+path = "src/main.rs"
+
+# Qt Quick Test runs the QML tests in `tests/qml/` (a Qt test runner, not libtest).
+[[test]]
+name = "qml"
+path = "tests/qml.rs"
+harness = false
+
+[dependencies]
+cxx.workspace = true
+cxx-qt.workspace = true
+cxx-qt-lib = { workspace = true, features = ["qt_gui", "qt_qml"] }
+# `_exit` for a second SIGTERM or SIGINT while quitting (src/desktop.rs).
+libc.workspace = true
+my-cm-platform = { path = "../crates/platform" }
+# Not dumpable, no core dumps, the open files limit (src/process.rs).
+rustix = { workspace = true, features = ["process", "std"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "time", "sync", "macros", "signal"] }
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["fmt", "std"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "time", "sync", "macros", "signal"] }
+# A fake Settings portal on the tests' private bus (tests/desktop.rs).
+zbus = { workspace = true, features = ["tokio", "proxy", "service"] }
+
+[build-dependencies]
+cc.workspace = true
+cxx-qt-build.workspace = true
+
+[lints]
+workspace = true

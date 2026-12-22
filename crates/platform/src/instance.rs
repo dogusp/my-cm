@@ -310,7 +310,27 @@ pub struct Primary {
     released: bool,
 }
 
+/// Stops a [`Primary`] from taking requests, at once and from any thread: what the window calls
+/// the moment it has accepted to close, before [`Primary::release`] runs on the runtime. From
+/// then on later starts are answered "quitting", wait, and become the instance themselves.
+#[derive(Debug, Clone)]
+pub struct StopAccepting(Accepting);
+
+impl StopAccepting {
+    /// Stops accepting requests (synchronous; requests already accepted stay in the queue for
+    /// [`Primary::release`] to return).
+    pub fn stop(&self) {
+        stop_accepting(&self.0);
+    }
+}
+
 impl Primary {
+    /// A handle that stops this instance from taking requests, synchronously.
+    #[must_use]
+    pub fn stop_accepting_handle(&self) -> StopAccepting {
+        StopAccepting(Arc::clone(&self.accepting))
+    }
+
     /// The next request, or `None` once nothing more can come (after [`InstanceEvent::NameLost`]).
     pub async fn next_event(&mut self) -> Option<InstanceEvent> {
         self.events.recv().await

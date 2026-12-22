@@ -100,7 +100,11 @@ Findings that are neither credential, security, data-loss nor crash problems wai
 - [ ] After the last wait for a quitting owner, try to own the name once more instead of ending
   in `Unsettled`.
 - [ ] `Primary::release`: mark it released only after the name and the interface are gone, so a
-  cancelled release loses nothing.
+  cancelled release loses nothing. Seen once (2026-12-22, machine at load 55, the whole app and
+  platform suites in parallel): `after_release_the_next_start_becomes_the_instance` failed after
+  10.16 s, the forward timeout, as if the next start reached the released instance's interface;
+  66 repeats, 36 of them 12 at a time, did not reproduce it. Find the ordering that allows it
+  before M1 is closed.
 - [ ] A claim on the same connection right after dropping a `Primary` can report
   `AlreadyClaimed` until the old interface is removed.
 - [ ] A closed bus while waiting for a new owner is reported as `Unsettled`; report it as a bus
@@ -128,13 +132,21 @@ Findings that are neither credential, security, data-loss nor crash problems wai
   `O_PATH` buffer; count the mapped framebuffers in `/proc/self/maps`.
 - [ ] `child_process` harness: accept `--skip=word` as well as `--skip word`.
 
+**`crates/hostkeys`**
+- [ ] `krl.rs` `cstring`: accept one final NUL as OpenSSH's `sshbuf_get_cstring` does (a key id
+  `"hid\0"` now makes the whole list unusable, which stops every connection).
+- [ ] Key lists: skip only spaces and tabs at the start of a line, as `sshkey_in_file` does
+  (`\r`, `\v`, `\f` lines make OpenSSH refuse the file; we skip them).
+- [ ] Remove leftover `.<name>*.tmp` files beside our known-hosts file while holding the
+  writers' lock (a crash between create and rename leaves one).
+- [ ] The in-process mutex is held during the 10 s `flock` retries, so a second thread can wait
+  about 20 s before `Busy`: one deadline for both.
+
 **`crates/core` (to do when the core uses sources)**
 - [ ] Jumps name a connection id "in any source", but ids are unique only within a source: decide
   how a jump names its source, and put the resolved (source, id) into the powers digest.
 - [ ] The credential-to-host binding (ARCHITECTURE 10.3) also covers the RDP gateway host, which
   receives the connection's credential by default.
-- [ ] Pass the user's "allow reduced isolation" setting to the resolver helper too, so names
-  still resolve below Landlock ABI 4 when the user allowed it (today the helper refuses there).
 
 ## Things the owner has to do by hand
 

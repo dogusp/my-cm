@@ -128,6 +128,16 @@ Nothing is smaller than 11 px.
 | Window | radius 8 px when not maximised, 1 px `bstrong` border |
 | Spacing | 4, 6, 8, 10, 12, 16, 24, 32 px |
 | Status bar | 28 px |
+| Focus ring | 2 px wide, `accent`, on the control's own edge and radius |
+| Window resize | 6 px inside the edge, 10 px squares at the corners resize both ways |
+| Pane resize handle | 8 px wide to grab; the drawn separator stays one hairline |
+| Empty state | tile 56 px, its glyph 24 px |
+| Tooltip | shown after 600 ms on an icon button |
+
+The pane's resize handle tells a screen reader its width as text ("264 pixels wide"), not as a
+value: a value interface needs our own C++ accessible, which comes with the tree's (section 5 of
+ARCHITECTURE). A double click on the title bar maximises using Qt's double-click interval
+(400 ms): my-cm reads no desktop's settings, so it does not follow the desktop's own interval.
 
 ## Screens
 

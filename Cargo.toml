@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/platform", "crates/ipc", "crates/model", "crates/sources"]
+members = ["app", "crates/platform", "crates/ipc", "crates/model", "crates/sources"]
 # The M0 research projects are standalone and build on their own.
 exclude = ["research"]
 
@@ -92,6 +92,10 @@ ssh2-config = { version = "=0.10.0", default-features = false }
 alacritty_terminal = { version = "=0.26.0", default-features = false }
 cursor-icon = { version = "1.2.0", default-features = false }
 unicode-width = { version = "0.2.3", default-features = false }
+# `vte`, the parser inside `alacritty_terminal`, pinned exactly and named directly: the
+# terminal's byte filter (`crates/terminal/src/guard/osc.rs`) copies its state machine and works
+# around a bug of this version, so a new version is taken only with that file reviewed.
+vte = { version = "=0.15.0", default-features = false, features = ["std", "ansi"] }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
