@@ -189,9 +189,11 @@ fn compare_with(ours: &ResolvedHost, theirs: &BTreeMap<String, String>, context:
         }
         Proxy::Jump(_) => assert!(theirs.contains_key("proxyjump"), "{context}"),
     }
+    // OpenSSH 10.6 always prints this line, `none` when unset; the OpenSSH of Ubuntu 26.04
+    // (the CI host) leaves it out when unset. A missing line therefore means unset.
     assert_eq!(
         joined(&ours.revoked_host_keys),
-        theirs["revokedhostkeys"],
+        theirs.get("revokedhostkeys").map_or("none", String::as_str),
         "revokedhostkeys {context}"
     );
 }
