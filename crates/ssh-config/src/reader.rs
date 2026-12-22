@@ -912,7 +912,7 @@ impl<'a> Resolution<'a> {
             }
             let pattern = include_pattern(&expanded, flags.user)
                 .map_err(|reason| syntax(path, number, reason))?;
-            let matches = self.files.glob(&pattern, &self.local.home)?;
+            let matches = self.files.glob(&pattern, &self.local.include_home)?;
             if matches.is_empty() && !self.files.trusted() {
                 // An imported configuration brings only its own files: what it would read
                 // from this computer is not read, and said so.
@@ -1017,7 +1017,7 @@ impl StaticWalk<'_> {
                 }
                 let pattern = include_pattern(arg, user)
                     .map_err(|reason| syntax(path, line.number, reason))?;
-                for found in self.files.glob(&pattern, &self.local.home)?.iter() {
+                for found in self.files.glob(&pattern, &self.local.include_home)?.iter() {
                     self.count += 1;
                     if self.count > MAX_FILES {
                         return Err(ConfigError::TooManyFiles);

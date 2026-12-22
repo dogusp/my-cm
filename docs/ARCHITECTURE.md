@@ -485,7 +485,11 @@ configuration, each later one as `ssh -J <earlier hops> <hop>`, so its own `Prox
 `ProxyCommand` do not apply; their host and user are checked, so a chain `ssh` would refuse on
 connecting is refused here at once. `ssh -G` is the oracle:
 comparison tests on fixed files and a property test on generated ones. `~/.ssh/config` and then
-`/etc/ssh/ssh_config` are resolved, as `ssh` does. An import or a shared source is read from its own
+`/etc/ssh/ssh_config` are resolved, as `ssh` does. The local user and home folder (the default
+user, `%u`, `%d`, `Match localuser`, `~` in options, where `~/.ssh/config` is) come from the
+password database entry of the process's user id (`getpwuid_r`), as `ssh.c` takes them, never
+from `$USER`, `$LOGNAME` or `$HOME`; only `~` in an `Include` follows an absolute `$HOME`, because
+OpenSSH's own `glob(3)` expands it so (2026-12-22). An import or a shared source is read from its own
 text and the files that came with it only: nothing on this computer is opened for it (an
 `Include` it cannot satisfy is reported), `${VAR}` sees no environment whatever the caller
 passes, its errors quote none of its text, and every `%`, `${}` or `~` expansion is reported;
@@ -1072,7 +1076,7 @@ nothing in `crates/` depends on the interface toolkit).
   | `libfuzzer-sys` | 0.4 | MIT/Apache-2.0/NCSA | `fuzz/` only | cargo-fuzz targets |
   | `landlock` | 0.4.8 | MIT/Apache-2.0 | sandbox | Landlock rulesets, by the Landlock maintainers |
   | `seccompiler` | 0.5 | Apache-2.0/BSD-3-Clause | sandbox | Firecracker's seccomp-bpf compiler; only libc underneath |
-  | `libc` | 0.2 | MIT/Apache-2.0 | sandbox, broker, worker | the calls `rustix` lacks (`clone3`, `close_range`, signal masks, `execve`, `getaddrinfo`, `_exit` in the worker's panic hook), each justified in a comment |
+  | `libc` | 0.2 | MIT/Apache-2.0 | sandbox, broker, worker, ssh-config | the calls `rustix` lacks (`clone3`, `close_range`, signal masks, `execve`, `getaddrinfo`, `getpwuid_r`, `_exit` in the worker's panic hook), each justified in a comment |
   | `toml_edit` | 0.25 | MIT/Apache-2.0 | sources | connection files: keeps unknown keys, comments and formatting on rewrite; nesting limited (no `unbounded` feature) |
   | `uuid` | 1.29 | MIT/Apache-2.0 | model, sources | ids (UUIDv7 for new items, temporary and deleted file names) |
   | `blake2` | 0.11 | MIT/Apache-2.0 | model, sources, vault | BLAKE2b-256: revisions of connection files for conflict checks (a hash a writer cannot forge), the digest of a connection's powers, the vault's checksum |

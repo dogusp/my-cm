@@ -903,8 +903,13 @@ fn real_portal_check() -> ExitCode {
             }
             .await;
             match &direct {
-                Err(zbus::Error::MethodError(name, _, _))
-                    if name.as_str() == "org.freedesktop.DBus.Error.ServiceUnknown" =>
+                // zbus reports the bus's own error names (ServiceUnknown among them) as
+                // `Error::FDO`, never as `MethodError`.
+                Err(zbus::Error::FDO(error))
+                    if matches!(
+                        **error,
+                        zbus::fdo::Error::ServiceUnknown(_) | zbus::fdo::Error::NameHasNoOwner(_)
+                    ) =>
                 {
                     return Ok(None);
                 }

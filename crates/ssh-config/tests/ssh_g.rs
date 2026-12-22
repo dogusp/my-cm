@@ -37,29 +37,35 @@ fn command_output(program: &str, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-/// This computer, as `ssh` sees it.
-fn local() -> LocalContext {
-    let user = command_output("id", &["-un"]).trim().to_owned();
+/// This process's user id and its password database entry as `getent` prints it: name and
+/// home folder.
+fn password_entry() -> (u32, String, PathBuf) {
     let uid: u32 = command_output("id", &["-u"]).trim().parse().unwrap();
-    let home = command_output("getent", &["passwd", &user])
-        .trim()
-        .split(':')
-        .nth(5)
-        .unwrap()
-        .to_owned();
+    let line = command_output("getent", &["passwd", &uid.to_string()]);
+    let fields: Vec<&str> = line.trim().split(':').collect();
+    assert_eq!(fields.len(), 7, "{line}");
+    (uid, fields[0].to_owned(), PathBuf::from(fields[5]))
+}
+
+/// This computer, as `ssh` sees it: the user and home from the password database (`ssh.c`),
+/// with `ssh` run with `$HOME` set to the same home ([`ssh_command`]), so `~` in an `Include`
+/// is that home too.
+fn local() -> LocalContext {
+    let (uid, user, home) = password_entry();
     let host = command_output("uname", &["-n"]).trim().to_owned();
     LocalContext::new(user, uid, home, host)
 }
 
 fn home() -> PathBuf {
-    let user = command_output("id", &["-un"]).trim().to_owned();
-    PathBuf::from(
-        command_output("getent", &["passwd", &user])
-            .trim()
-            .split(':')
-            .nth(5)
-            .unwrap(),
-    )
+    password_entry().2
+}
+
+/// `ssh`, with `$HOME` set to the password database's home whatever the tests were started
+/// with: `ssh` expands `~` in an `Include` from `$HOME`, and [`local`] stands for this user.
+fn ssh_command() -> Command {
+    let mut command = Command::new("ssh");
+    command.env("HOME", home());
+    command
 }
 
 /// `ssh -F config -G <args>`, as keyword to values (repeated keywords joined by a newline).
@@ -71,15 +77,20 @@ fn ssh_g(config: &Path, args: &[&str]) -> BTreeMap<String, String> {
 fn ssh_g_result(config: &Path, args: &[&str]) -> Result<BTreeMap<String, String>, String> {
     let mut full = vec!["-F", config.to_str().unwrap(), "-G"];
     full.extend_from_slice(args);
-    let output = Command::new("ssh")
+    let output = ssh_command()
         .args(&full)
         .output()
         .unwrap_or_else(|error| panic!("ssh must be installed for these tests: {error}"));
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).into_owned());
     }
+    Ok(parse_g(output.stdout))
+}
+
+/// What `ssh -G` printed, as keyword to values (repeated keywords joined by a newline).
+fn parse_g(stdout: Vec<u8>) -> BTreeMap<String, String> {
     let mut map: BTreeMap<String, String> = BTreeMap::new();
-    for line in String::from_utf8(output.stdout).unwrap().lines() {
+    for line in String::from_utf8(stdout).unwrap().lines() {
         let (key, value) = line.split_once(' ').unwrap_or((line, ""));
         map.entry(key.to_owned())
             .and_modify(|existing| {
@@ -88,7 +99,7 @@ fn ssh_g_result(config: &Path, args: &[&str]) -> Result<BTreeMap<String, String>
             })
             .or_insert_with(|| value.to_owned());
     }
-    Ok(map)
+    map
 }
 
 /// Writes a fixture with the mode OpenSSH requires of a user's configuration.
@@ -539,24 +550,145 @@ fn bounds_are_enforced_before_parsing() {
     ));
 }
 
-#[test]
-fn the_system_context_matches_the_password_database() {
-    // On a normal login `$USER` and `$HOME` agree with the password database.
-    let system = format!("{:?}", LocalContext::from_system().unwrap());
-    let expected = local();
-    let expected = format!("{expected:?}");
-    let field = |text: &str, name: &str| {
-        text.split(&format!("{name}: "))
-            .nth(1)
-            .unwrap()
-            .split(',')
-            .next()
-            .unwrap()
-            .to_owned()
-    };
-    for name in ["user", "uid", "home", "host_name"] {
-        assert_eq!(field(&system, name), field(&expected, name), "{name}");
+/// Set in a child of [`the_system_context_comes_from_the_password_database`]: the file the
+/// child writes its [`LocalContext::from_system`] to.
+const CONTEXT_OUT: &str = "MY_CM_SSH_CONFIG_TEST_CONTEXT_OUT";
+
+/// `LocalContext::from_system` in this test binary run again as a child, with `environment`
+/// changed: user, uid, home, include home and host name, one per line.
+fn system_context_in_child(environment: &[(&str, Option<&str>)]) -> Vec<String> {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("context");
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command
+        .args([
+            "the_system_context_comes_from_the_password_database",
+            "--exact",
+            "--test-threads=1",
+        ])
+        .env(CONTEXT_OUT, &out);
+    for (name, value) in environment {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
     }
+    let output = command.output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    fs::read_to_string(&out)
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn the_system_context_comes_from_the_password_database() {
+    if let Some(out) = std::env::var_os(CONTEXT_OUT) {
+        // The child: report and stop.
+        let context = LocalContext::from_system().unwrap();
+        let text = format!(
+            "{}\n{}\n{}\n{}\n{}\n",
+            context.user(),
+            context.uid(),
+            context.home().display(),
+            context.include_home().display(),
+            context.host_name()
+        );
+        fs::write(out, text).unwrap();
+        return;
+    }
+    let (uid, user, home) = password_entry();
+    let host = command_output("uname", &["-n"]).trim().to_owned();
+    let expected = |include_home: &Path| {
+        vec![
+            user.clone(),
+            uid.to_string(),
+            home.display().to_string(),
+            include_home.display().to_string(),
+            host.clone(),
+        ]
+    };
+    // Here, however the tests were started.
+    let here = LocalContext::from_system().unwrap();
+    assert_eq!(here.user(), user);
+    assert_eq!(here.uid(), uid);
+    assert_eq!(here.home(), home);
+    assert_eq!(here.host_name(), host);
+    // `$USER`, `$LOGNAME` and `$HOME` naming someone else change nothing `ssh` takes from
+    // the password database; `$HOME` is only where `~` in an `Include` points, as for `ssh`.
+    let elsewhere = tempfile::tempdir().unwrap();
+    let elsewhere = elsewhere.path().to_str().unwrap();
+    assert_eq!(
+        system_context_in_child(&[
+            ("USER", Some("someone-else")),
+            ("LOGNAME", Some("someone-else")),
+            ("HOME", Some(elsewhere)),
+        ]),
+        expected(Path::new(elsewhere))
+    );
+    // None of them set, as in a service or `setpriv` without `--init-groups`: the same user.
+    assert_eq!(
+        system_context_in_child(&[("USER", None), ("LOGNAME", None), ("HOME", None)]),
+        expected(&home)
+    );
+    // A relative `$HOME` (which `ssh` would resolve against its working folder) is not used.
+    assert_eq!(
+        system_context_in_child(&[("HOME", Some("relative/home"))]),
+        expected(&home)
+    );
+}
+
+#[test]
+fn include_follows_home_and_options_follow_the_password_database_as_in_ssh() {
+    // `ssh` expands `~` in an `Include` (and the `~/.ssh/` a relative one is under) from
+    // `$HOME`, through its own `glob(3)`; `%d` and `~` in options come from the password
+    // database. Run with `$HOME` pointing elsewhere, both must agree.
+    let dir = tempfile::tempdir().unwrap();
+    let elsewhere = dir.path().join("elsewhere");
+    fs::create_dir_all(elsewhere.join(".ssh")).unwrap();
+    write_file(
+        &elsewhere.join(".ssh/relative.conf"),
+        "Host a\n  HostName from-relative.example.org\n",
+    );
+    write_file(&elsewhere.join("tilde.conf"), "Host a\n  Port 2201\n");
+    let config = write_config(
+        dir.path(),
+        "Include relative.conf ~/tilde.conf\nHost a\n  UserKnownHostsFile ~/kh %d/kh2_%u\n",
+    );
+    let output = ssh_command()
+        .args(["-F", config.to_str().unwrap(), "-G", "a"])
+        .env("HOME", &elsewhere)
+        .env("USER", "someone-else")
+        .env("LOGNAME", "someone-else")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let theirs = parse_g(output.stdout);
+    let local = local().with_include_home(&elsewhere);
+    let ours = SshConfig::load(&config, local.clone())
+        .unwrap()
+        .resolve(&Query::new("a"))
+        .unwrap();
+    compare_with(&ours, &theirs, "HOME elsewhere");
+    assert_eq!(ours.host_name, "from-relative.example.org");
+    assert_eq!(ours.port, 2201);
+    assert_eq!(ours.user, local.user());
+    assert_eq!(
+        ours.user_known_hosts_files,
+        vec![
+            home().join("kh"),
+            home().join(format!("kh2_{}", local.user()))
+        ]
+    );
 }
 
 #[test]
@@ -682,7 +814,7 @@ fn this_computers_system_file_resolves_as_ssh_resolves_it() {
 #[test]
 fn bad_owner_or_permissions_are_refused_as_ssh_refuses_them() {
     let ssh_refuses = |config: &Path| {
-        let output = Command::new("ssh")
+        let output = ssh_command()
             .args(["-F", config.to_str().unwrap(), "-G", "a"])
             .output()
             .unwrap();

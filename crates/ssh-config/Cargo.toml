@@ -22,6 +22,10 @@ fuzzing = []
 # `canonical_host_name`: host names normalised exactly as `ssh` does before using them, the
 # same function the known-hosts check uses, so both agree on the name.
 my-cm-hostkeys = { path = "../hostkeys" }
+# `getpwuid_r`: the local user name and home folder from the password database, where `ssh`
+# takes them (`ssh.c`); `rustix` has no password database API, and `libc` is already in the
+# workspace for the sandbox, broker and worker.
+libc.workspace = true
 # The local host name (`%l`, `%L`) and user id (`%i`) for token expansion; `fs` to open
 # configuration files without blocking and check them on the descriptor, and their owner and
 # mode as OpenSSH does for the user's configuration.

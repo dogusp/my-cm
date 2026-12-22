@@ -30,6 +30,10 @@ use rustix::net::{AddressFamily, SocketFlags, SocketType};
 
 const HELPER: &str = "__helper__";
 
+/// The helper case whose map writer waits for the test to attach before it does its work
+/// (`a_held_map_writer_does_not_stall_confinement`).
+const HELD_WRITER_CASE: &str = "held_writer_confine";
+
 /// Which walls a helper builds: both (the default policy), Landlock alone, or the namespace wall
 /// alone (Landlock skipped through the test-only switch, to prove the namespace wall holds by
 /// itself); or the name-resolution policy (Landlock and seccomp, no namespaces).
@@ -78,6 +82,9 @@ impl Walls {
 fn main() {
     // The map writer `confine` starts from this very program (as `my-cm-worker` does).
     if std::env::args().nth(1).as_deref() == Some(my_cm_sandbox::MAP_WRITER_ROLE) {
+        if writer_hold::parent_is_held_case() {
+            writer_hold::wait_for_tracer();
+        }
         std::process::exit(i32::from(my_cm_sandbox::run_map_writer()));
     }
     let args: Vec<String> = std::env::args().collect();
@@ -86,6 +93,48 @@ fn main() {
         helper::run(&case, &args[3..]);
     }
     parent::run_all();
+}
+
+/// The map writer of [`HELD_WRITER_CASE`]: it waits until a tracer is attached before it does its
+/// work. The writer answers and exits on its own within a few milliseconds of its `execve`; a test
+/// that has to attach inside that window races the scheduler (under load the writer was often
+/// gone first), so for that one case the writer waits for the attachment instead. It is the
+/// writer program only: the worker's side (fork, deadline, kill, collect) is the product's code.
+mod writer_hold {
+    use super::{HELD_WRITER_CASE, HELPER};
+
+    /// Whether the worker that started this writer runs [`HELD_WRITER_CASE`]: its command line is
+    /// `<program> __helper__ <case> <walls>`. The worker has not confined itself yet (it is
+    /// waiting for this writer), and a command line is readable whatever its dumpable state.
+    pub(super) fn parent_is_held_case() -> bool {
+        let Some(parent) = rustix::process::getppid() else {
+            return false;
+        };
+        let Ok(command_line) = std::fs::read(format!("/proc/{}/cmdline", parent.as_raw_nonzero()))
+        else {
+            return false;
+        };
+        let mut args = command_line.split(|&byte| byte == 0).skip(1);
+        args.next() == Some(HELPER.as_bytes()) && args.next() == Some(HELD_WRITER_CASE.as_bytes())
+    }
+
+    /// Waits until this process is traced. Bounded only so that an orphaned writer ends: the
+    /// worker kills its writer at its own deadline (5 s) long before this one.
+    pub(super) fn wait_for_tracer() {
+        let started = std::time::Instant::now();
+        while started.elapsed() < std::time::Duration::from_secs(30) {
+            let traced = std::fs::read_to_string("/proc/self/status").is_ok_and(|status| {
+                status
+                    .lines()
+                    .find_map(|line| line.strip_prefix("TracerPid:"))
+                    .is_some_and(|pid| pid.trim() != "0")
+            });
+            if traced {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
 }
 
 /// The confined side: one case per process.
@@ -181,7 +230,8 @@ mod helper {
                 std::process::exit(0)
             }
             "attacker" => attacker(args),
-            "canary_confine" => canary_confine(walls),
+            // The same worker; only its map writer differs (module `writer_hold`).
+            "canary_confine" | HELD_WRITER_CASE => canary_confine(walls),
             "map_attacker" => map_attacker(args),
             "resolver" => resolver(args),
             "confined_sleep" => {
@@ -2108,9 +2158,14 @@ mod parent {
     }
 
     /// The map writer's ancestor (this test process, which Yama's mode 1 lets attach) attaches
-    /// to the writer the moment it can and never collects it: the writer's zombie is then the
-    /// tracer's alone. Confinement must still end within the writer's deadline instead of
-    /// waiting for the tracer to go away.
+    /// to the writer and never collects it: the writer's zombie is then the tracer's alone.
+    /// Confinement must still end within the writer's deadline instead of waiting for the tracer
+    /// to go away, and succeed (the held writer answered).
+    ///
+    /// The writer of [`HELD_WRITER_CASE`] waits until it is traced before it does its work
+    /// (module `writer_hold`), so the attachment always comes before its answer and its exit,
+    /// whatever the scheduler does; it once came too late under load, and the case failed
+    /// without having tested anything.
     fn a_held_map_writer_does_not_stall_confinement(walls: Walls) {
         if ptrace_scope() >= 2 || !namespaces_available() {
             // Nobody but a privileged process may attach, or there is no map writer.
@@ -2118,18 +2173,20 @@ mod parent {
         }
         let (gate_read, gate_write) =
             rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC).unwrap();
-        let (mut worker_command, output) = command("canary_confine", walls, &[]);
+        let (mut worker_command, output) = command(HELD_WRITER_CASE, walls, &[]);
         worker_command.fd(5, gate_read);
         let worker = worker_command.spawn().unwrap();
         let pid = i32::try_from(worker.pid()).unwrap();
         read_line(&output);
         read_line(&output);
         rustix::io::write(&gate_write, b"g").unwrap();
-        // Attach to the worker's first child as soon as it is dumpable (after its `execve`).
+        // Attach to the worker's child once it is dumpable (after its `execve`; until then it is
+        // not, and `PTRACE_SEIZE` is refused). The writer waits for this; the worker gives it up
+        // at its own deadline and then ends, which ends the search too.
         let children = format!("/proc/{pid}/task/{pid}/children");
         let started = std::time::Instant::now();
         let mut held = None;
-        while held.is_none() && started.elapsed() < std::time::Duration::from_secs(5) {
+        while held.is_none() && started.elapsed() < std::time::Duration::from_secs(15) {
             let Ok(text) = std::fs::read_to_string(&children) else {
                 break;
             };
@@ -2140,11 +2197,22 @@ mod parent {
                     held = Some(child);
                 }
             }
+            if held.is_none() && wait_with_limit(pid, std::time::Duration::from_millis(1)) {
+                break;
+            }
         }
         let held = held.expect("the map writer was never attached to");
         // The worker must end by itself, the writer still held; a stalled one is released by
         // collecting the writer, so the test does not hang.
         let ended = wait_with_limit(pid, std::time::Duration::from_secs(15));
+        // The writer, killed by the worker, is a zombie the worker could not collect: the
+        // situation this case is about really happened.
+        let writer_state = std::fs::read_to_string(format!("/proc/{held}/stat"))
+            .ok()
+            .and_then(|stat| {
+                let rest = &stat[stat.rfind(')')? + 2..];
+                rest.chars().next()
+            });
         // SAFETY: collects the traced writer (released to its parent if still there).
         unsafe { libc::waitpid(held, std::ptr::null_mut(), libc::__WALL | libc::WNOHANG) };
         let run = finish(worker, output);
@@ -2154,6 +2222,14 @@ mod parent {
             run.output
         );
         assert_eq!(run.exit, WorkerExit::Exited(0), "{}", run.output);
+        assert_eq!(
+            writer_state,
+            Some('Z'),
+            "the map writer was not left to its tracer\n{}",
+            run.output
+        );
+        assert_eq!(run.get("confined"), "yes", "{}", run.output);
+        assert_eq!(run.get("ns_created"), "true", "{}", run.output);
         let took: u64 = run.get("confine_ms").parse().unwrap();
         assert!(took < 7000, "confinement took {took} ms\n{}", run.output);
         println!("  (writer {held} held by the test; confinement took {took} ms)");

@@ -307,9 +307,10 @@ fn normalise(path: &Path) -> PathBuf {
 /// `glob(3)` as OpenSSH calls it for `Include` (`GLOB_TILDE`, sorted, no `GLOB_PERIOD`):
 /// `*`, `?` and `[…]` within one path component (never `/`), a leading `.` only matched by a
 /// `.`, `\` quoting the next character, results sorted by bytes (OpenSSH leaves `LC_COLLATE`
-/// at "C"). `**` is two `*`, as in `glob(3)`: never recursive. `~` and `~/` are the home
-/// folder; `~user` is refused, since looking up other users' homes is not something a
-/// connection manager needs (OpenSSH would use that user's home).
+/// at "C"). `**` is two `*`, as in `glob(3)`: never recursive. `~` and `~/` are `home`, the
+/// context's include home (`$HOME`, as OpenSSH's own `glob` expands it); `~user` is refused,
+/// since looking up other users' homes is not something a connection manager needs (OpenSSH
+/// would use that user's home).
 ///
 /// Bounded: a path longer than [`MAX_INCLUDE_PATH`] or with a component longer than
 /// [`MAX_NAME`] is refused (`glob` would find nothing there; refusing says why), at most

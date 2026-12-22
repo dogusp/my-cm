@@ -70,6 +70,7 @@ mod files;
 mod jump;
 mod keywords;
 mod lexer;
+mod passwd;
 mod pattern;
 mod reader;
 
@@ -231,9 +232,18 @@ pub enum ConfigError {
     /// The port is not a valid port.
     #[error("the port is not valid")]
     BadPort,
-    /// The local user or home cannot be found.
+    /// The password database has no entry for this process's user id, or its entry has no
+    /// name or no absolute home folder (`ssh` stops too: "No user exists for uid").
     #[error("the local user or home folder is not known")]
     NoLocalUser,
+    /// The password database could not be read (or this user's entry is larger than 1 MiB).
+    #[error("the local user could not be looked up")]
+    LocalUserLookup(#[source] io::Error),
+    /// The local user's name or home folder in the password database is not UTF-8: `%u`,
+    /// `%d`, `~` and the default remote user are text, and a stand-in would name another
+    /// user or folder.
+    #[error("the local user's name or home folder is not UTF-8")]
+    LocalUserNotUtf8,
 }
 
 /// A path with control characters escaped.
@@ -345,6 +355,10 @@ impl ConfigError {
             Self::BadAlgorithms(text) => Self::BadAlgorithms(text.clone()),
             Self::BadPort => Self::BadPort,
             Self::NoLocalUser => Self::NoLocalUser,
+            Self::LocalUserLookup(source) => {
+                Self::LocalUserLookup(io::Error::new(source.kind(), source.to_string()))
+            }
+            Self::LocalUserNotUtf8 => Self::LocalUserNotUtf8,
         }
     }
 }
@@ -378,13 +392,15 @@ pub struct LocalContext {
     user: String,
     uid: u32,
     home: PathBuf,
+    include_home: PathBuf,
     host_name: String,
     environment: Environment,
 }
 
 impl LocalContext {
     /// Given values, with an empty environment for `${VAR}` (a `${VAR}` then cannot be
-    /// expanded).
+    /// expanded) and `home` also standing for `~` in `Include` (see
+    /// [`LocalContext::with_include_home`]).
     #[must_use]
     pub fn new(
         user: impl Into<String>,
@@ -392,13 +408,53 @@ impl LocalContext {
         home: impl Into<PathBuf>,
         host_name: impl Into<String>,
     ) -> Self {
+        let home = home.into();
         Self {
             user: user.into(),
             uid,
-            home: home.into(),
+            include_home: home.clone(),
+            home,
             host_name: host_name.into(),
             environment: Environment::Fixed(BTreeMap::new()),
         }
+    }
+
+    /// Sets the folder `~` stands for in an `Include` path, where `ssh` follows `$HOME`
+    /// rather than the password database ([`LocalContext::from_system`]).
+    #[must_use]
+    pub fn with_include_home(mut self, include_home: impl Into<PathBuf>) -> Self {
+        self.include_home = include_home.into();
+        self
+    }
+
+    /// The local user's name: `%u`, `Match localuser` and the remote user when none is set.
+    #[must_use]
+    pub fn user(&self) -> &str {
+        &self.user
+    }
+
+    /// The local user id: `%i`.
+    #[must_use]
+    pub fn uid(&self) -> u32 {
+        self.uid
+    }
+
+    /// The local home folder: `%d`, `~` in options, and where `~/.ssh/config` is.
+    #[must_use]
+    pub fn home(&self) -> &Path {
+        &self.home
+    }
+
+    /// The folder `~` stands for in an `Include` path.
+    #[must_use]
+    pub fn include_home(&self) -> &Path {
+        &self.include_home
+    }
+
+    /// This computer's host name: `%L` and, up to its first dot, `%l`.
+    #[must_use]
+    pub fn host_name(&self) -> &str {
+        &self.host_name
     }
 
     /// Sets an environment variable for `${VAR}` (only for contexts made with
@@ -411,23 +467,39 @@ impl LocalContext {
         self
     }
 
-    /// This process's user (`$USER`, else `$LOGNAME`), user id, home (`$HOME`, else the
-    /// password database) and host name (`uname`), with the process environment for
-    /// `${VAR}`. OpenSSH takes the user name and home from the password database; on a normal
-    /// login they are the same.
+    /// This computer as `ssh` sees it: the process's user id, the user name and home folder
+    /// from the password database entry of that id, the host name (`uname`), and the
+    /// process environment for `${VAR}`.
+    ///
+    /// The name and home come from the password database, never from `$USER`, `$LOGNAME`
+    /// or `$HOME`, exactly as `ssh.c` takes them (`getpwuid(getuid())`) for the default
+    /// user, `%u`, `%d`, `Match localuser`, `~` in options (`tilde_expand_filename`) and
+    /// `~/.ssh/config`. The one place `ssh` follows `$HOME` is `~` in an `Include` path,
+    /// which OpenSSH's own `glob(3)` (built in on glibc) expands from `$HOME` when it is set
+    /// and the process is not set-user-id; that becomes [`LocalContext::include_home`]. A
+    /// `$HOME` that is not an absolute path, which `ssh` would resolve against its working
+    /// folder, is not used: the password database's home is.
+    ///
+    /// Looks the user up through NSS, which may ask a directory service over the network:
+    /// call it where blocking is allowed (`tokio::task::spawn_blocking`).
     ///
     /// # Errors
-    /// [`ConfigError::NoLocalUser`] when the user or the home is unknown.
+    /// [`ConfigError::NoLocalUser`] when the password database has no usable entry for this
+    /// user id, [`ConfigError::LocalUserLookup`] when it cannot be read and
+    /// [`ConfigError::LocalUserNotUtf8`] when the name or home folder is not UTF-8.
     pub fn from_system() -> Result<Self, ConfigError> {
-        let user = std::env::var("USER")
-            .or_else(|_| std::env::var("LOGNAME"))
-            .map_err(|_| ConfigError::NoLocalUser)?;
-        let home = std::env::home_dir().ok_or(ConfigError::NoLocalUser)?;
+        let uid = rustix::process::getuid();
+        let entry = passwd::lookup(uid.as_raw())?;
+        let include_home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|home| home.is_absolute() && uid == rustix::process::geteuid())
+            .unwrap_or_else(|| entry.home.clone());
         let uname = rustix::system::uname();
         Ok(Self {
-            user,
-            uid: rustix::process::getuid().as_raw(),
-            home,
+            user: entry.name,
+            uid: uid.as_raw(),
+            home: entry.home,
+            include_home,
             host_name: uname.nodename().to_string_lossy().into_owned(),
             environment: Environment::Process,
         })
@@ -1587,5 +1659,37 @@ mod tests {
         }
         assert!(most.0 * 10_000 < TOTAL_STEPS / 2, "{most:?}");
         assert!(most.1 * 10_000 < TOTAL_WALK / 2, "{most:?}");
+    }
+
+    #[test]
+    fn include_home_is_only_for_include() {
+        // `ssh`: `~` in an `Include` (and the `~/.ssh` of a relative one) from `$HOME`, `~`
+        // and `%d` in options from the password database.
+        let files = MemoryFiles::new()
+            .with_file(
+                "/h/.ssh/config",
+                "Include relative ~/tilde\nUserKnownHostsFile ~/kh %d/kh2\n",
+                1000,
+                0o600,
+            )
+            .with_file("/env/.ssh/relative", "Port 2201\n", 1000, 0o600)
+            .with_file("/env/tilde", "User from-env-home\n", 1000, 0o600)
+            .with_file("/h/.ssh/relative", "Port 2299\n", 1000, 0o600)
+            .with_file("/h/tilde", "User from-database-home\n", 1000, 0o600);
+        let context = local().with_include_home("/env");
+        assert_eq!(context.home(), Path::new("/h"));
+        assert_eq!(context.include_home(), Path::new("/env"));
+        let host = SshConfig::load_from(Arc::new(files), Path::new("/h/.ssh/config"), context)
+            .unwrap()
+            .resolve(&Query::new("a"))
+            .unwrap();
+        assert_eq!(host.port, 2201);
+        assert_eq!(host.user, "from-env-home");
+        assert_eq!(
+            host.user_known_hosts_files,
+            vec![PathBuf::from("/h/kh"), PathBuf::from("/h/kh2")]
+        );
+        // Without one, `~` in an `Include` is the home.
+        assert_eq!(local().include_home(), Path::new("/h"));
     }
 }

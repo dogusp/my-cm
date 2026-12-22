@@ -1100,6 +1100,7 @@ dependencies = [
 name = "my-cm-ssh-config"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "my-cm-hostkeys",
  "rustix",
  "sha1",

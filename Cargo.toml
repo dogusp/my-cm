@@ -41,7 +41,8 @@ zbus = { version = "~6.8.0", default-features = false }
 
 # Worker confinement (crates/sandbox), ARCHITECTURE section 2.2: Landlock rulesets from the
 # Landlock maintainers' crate, seccomp-bpf compiled by Firecracker's `seccompiler`, and `libc` for
-# the few calls `rustix` does not wrap (clone3, execve, signal dispositions).
+# the few calls `rustix` does not wrap (clone3, execve, signal dispositions; `getpwuid_r` in
+# ssh-config, for the local user as OpenSSH takes it).
 landlock = "0.4.8"
 libc = "0.2.192"
 seccompiler = "0.5.0"
