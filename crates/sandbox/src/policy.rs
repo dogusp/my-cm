@@ -67,10 +67,19 @@ pub enum ReducedIsolation {
 /// and checks against the sender's limit; a low limit stops a compromised worker from hoarding
 /// them until the main process's own sends fail with `ETOOMANYREFS`. 128 rather than 64 because
 /// the in-flight count is shared by every process of the user (the desktop's other programs
-/// included), so a lower limit would make a healthy worker's sends fail by chance. A session
-/// kind that holds many connections (SSH tunnels) raises it with
-/// [`Policy::max_open_files`].
+/// included), so a lower limit would make a healthy worker's sends fail by chance.
+///
+/// It must stay at 128 or below. Every worker holds a Unix stream pair (Tokio's signal driver),
+/// so it can send descriptors to itself and keep them in flight as long as it lives, and build
+/// reference cycles for the kernel's Unix garbage collector (CVE-2021-0920, CVE-2024-26923).
+/// Seccomp cannot refuse that (Chrome's renderer accepts the same exposure); this limit is what
+/// keeps the in-flight count of all workers together below the limits of the user's other
+/// programs (ARCHITECTURE 10.5). A session kind that holds many connections (SSH tunnels)
+/// raises it with [`Policy::max_open_files`].
 pub const DEFAULT_MAX_OPEN_FILES: u64 = 128;
+
+// The bound above, checked when building: descriptors in flight are not filtered (its rustdoc).
+const _: () = assert!(DEFAULT_MAX_OPEN_FILES <= 128);
 
 /// A folder the confined process may use, by its open directory descriptor.
 #[derive(Debug, Clone, Copy)]
@@ -103,6 +112,7 @@ pub struct Policy<'fd> {
     pub(crate) namespaces: bool,
     pub(crate) landlock: bool,
     pub(crate) name_resolution: bool,
+    pub(crate) report_denied_calls: bool,
 }
 
 impl Default for Policy<'_> {
@@ -116,6 +126,7 @@ impl Default for Policy<'_> {
             namespaces: true,
             landlock: true,
             name_resolution: false,
+            report_denied_calls: false,
         }
     }
 }
@@ -128,7 +139,8 @@ impl<'fd> Policy<'fd> {
     }
 
     /// Sets the limit on open descriptors (soft and hard `RLIMIT_NOFILE`; default
-    /// [`DEFAULT_MAX_OPEN_FILES`]). It must be above every kept descriptor's number.
+    /// [`DEFAULT_MAX_OPEN_FILES`]). It must be above every kept descriptor's number. A higher
+    /// limit also lets the process keep more descriptors in flight (see the default's rustdoc).
     #[must_use]
     pub fn max_open_files(mut self, limit: u64) -> Self {
         self.max_open_files = limit;
@@ -222,6 +234,20 @@ impl<'fd> Policy<'fd> {
     #[must_use]
     pub fn without_landlock_for_tests(mut self) -> Self {
         self.landlock = false;
+        self
+    }
+
+    /// A call the filter does not allow ends the process with exit status 159 (128 + `SIGSYS`)
+    /// after writing `seccomp denied system call <number>` to standard error, instead of the
+    /// silent `SIGSYS` kill: `SECCOMP_RET_TRAP` and a `SIGSYS` handler, so a test that fails on
+    /// a machine nobody can log in to (CI) names the call. Weaker than the kill (a handler of
+    /// the process's own could ignore the signal), so it exists only with the `test-switches`
+    /// feature, which nothing but this crate's own tests turns on.
+    #[cfg(feature = "test-switches")]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn report_denied_calls_for_tests(mut self) -> Self {
+        self.report_denied_calls = true;
         self
     }
 

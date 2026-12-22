@@ -130,7 +130,11 @@ pub fn confine(policy: &Policy<'_>) -> Result<SandboxReport, Error> {
         resolver: policy
             .name_resolution
             .then_some(ResolverSpec { unix_sockets }),
+        trap_denied: policy.report_denied_calls,
     };
+    if spec.trap_denied {
+        syscalls::report_denied_calls()?;
+    }
     syscalls::install(&spec)?;
 
     let enforced_abi = landlock

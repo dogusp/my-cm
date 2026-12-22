@@ -13,8 +13,8 @@
 //!    example the standard library reading cgroup limits) gets an error rather than a kill.
 //! 2. **The allow-list** (default kill), installed last because it does not allow `seccomp`.
 //!
-//! Not allowed, so killed: `socket`, `socketpair`, `connect`, `bind`, `listen`, `ptrace`,
-//! `process_vm_*`, `execve`, `execveat`, `fork`/`vfork` and every `clone` that is not a thread,
+//! Not allowed, so killed: `socket`, `socketpair` (but for the one form below), `connect`,
+//! `bind`, `listen`, `ptrace`, `process_vm_*`, `execve`, `execveat`, `fork`/`vfork` and every `clone` that is not a thread,
 //! `mount` and the new mount API, `pivot_root`, `unshare`, `setns`, `bpf`, `userfaultfd`,
 //! `io_uring_*`, `add_key`/`request_key`/`keyctl`, `perf_event_open`, `kill`/`tkill`, pidfd calls,
 //! `capset`, `set*id`, `personality`, `seccomp`, Landlock calls, module and `kexec` calls.
@@ -28,6 +28,7 @@
 //! | `openat` (and `open` on x86_64) | without `O_CREAT` or `O_TMPFILE`, or with a mode that has no execute, set-user-ID, set-group-ID or sticky bit: never a new executable |
 //! | `fchmod` | a mode without execute, set-user-ID, set-group-ID or sticky bits |
 //! | `memfd_create` | without `MFD_EXEC` or `MFD_HUGETLB` |
+//! | `socketpair` | `AF_UNIX`, `SOCK_STREAM` (with `SOCK_NONBLOCK` and `SOCK_CLOEXEC` only), protocol 0: Tokio's signal driver creates one such pair per process when its runtime starts, whenever tokio's `signal` or `process` feature is compiled in, which Cargo does for every crate built together with one that asks for either (my-cm's interface asks for `signal`; zbus's `tokio` feature, used by crates/platform, asks for `process`). A pair is connected only to itself: it reaches nothing outside the process |
 //! | `futex` | `FUTEX_WAIT`, `FUTEX_WAKE`, `FUTEX_WAIT_BITSET`, `FUTEX_WAKE_BITSET` (private or shared, either clock): never the priority-inheritance or requeue operations, the kernel's most error-prone futex code |
 //! | `fallocate` | with mode 0 (preallocation): never `FALLOC_FL_PUNCH_HOLE` or other modes that free or move data |
 //! | `madvise` | any advice but `MADV_REMOVE`, which frees a shared file's pages |
@@ -36,11 +37,12 @@
 //! | `prctl` | `PR_SET_NAME`, `PR_GET_NAME`, `PR_GET_DUMPABLE`, `PR_SET_VMA` (naming anonymous memory) |
 //! | `tgkill` | to the process itself (`abort`, `pthread_kill`) |
 //! | `prlimit64` | reading this process's limits, never setting them |
-//! | `sendto` | without a destination address |
+//! | `sendto` | without a destination address, and without `MSG_OOB` |
+//! | `sendmsg`, `recvmsg`, `recvfrom` (and a name resolver's `sendmmsg`, `recvmmsg`) | without `MSG_OOB`: out-of-band data on a Unix stream is the kernel code behind CVE-2025-38236, exploited from Chrome's renderer sandbox (Chrome's fix is this rule); on TCP it is urgent data, which nothing of ours (Tokio, mio, the standard library, glibc's resolver, the broker's handover) sends or reads |
 //! | `getsockopt` | a listed (level, option) pair: `SOL_SOCKET` with `SO_KEEPALIVE`, `SO_SNDBUF`, `SO_RCVBUF`, `SO_TYPE`, `SO_DOMAIN`, `SO_PROTOCOL`, `SO_ACCEPTCONN`, `SO_ERROR`; `IPPROTO_TCP` with `TCP_NODELAY`, `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT`, `TCP_USER_TIMEOUT` |
 //! | `setsockopt` | with [`SocketOptions`](crate::SyscallGroup::SocketOptions) only, and only the settable pairs above: `SO_KEEPALIVE`, `SO_SNDBUF`, `SO_RCVBUF` and the TCP options |
 //!
-//! `sendmsg` is allowed without conditions (its destination sits in memory the filter cannot
+//! `sendmsg` is allowed to any destination (its destination sits in memory the filter cannot
 //! read), so a worker can address datagrams on any datagram socket it holds. The rule that keeps
 //! this harmless lives in the main process: the broker never passes a worker a UDP socket unless
 //! Landlock ABI 10, which denies UDP sends to any address, is enforced in that worker. The
@@ -142,6 +144,9 @@ pub(crate) struct FilterSpec {
     pub(crate) own_pid: i32,
     /// The calls of a name-resolution policy, `None` for other policies.
     pub(crate) resolver: Option<ResolverSpec>,
+    /// A denied call traps (`SIGSYS` to the process's handler) instead of killing: the tests'
+    /// diagnostic ([`Policy::report_denied_calls_for_tests`](crate::Policy)).
+    pub(crate) trap_denied: bool,
 }
 
 /// How a name-resolution policy's filter is built.
@@ -247,6 +252,11 @@ fn without_bits32(arg: u8, mask: u64) -> Result<SeccompCondition, BackendError> 
     condition(arg, Len::Dword, Op::MaskedEq(mask), 0)
 }
 
+/// A rule for a send or receive call: its flags (argument `arg`, an `int`) without `MSG_OOB`.
+fn without_oob(arg: u8) -> Result<SeccompRule, BackendError> {
+    SeccompRule::new(vec![without_bits32(arg, libc::MSG_OOB as u64)?])
+}
+
 /// One rule per (level, option) pair, both compared as 32-bit values (`int` in the kernel).
 fn socket_options(pairs: &[(i32, i32)]) -> Result<Vec<SeccompRule>, BackendError> {
     pairs
@@ -301,10 +311,8 @@ fn base(list: &mut AllowList, spec: &FilterSpec) -> Result<(), BackendError> {
         SYS_ppoll,
         SYS_eventfd2,
         SYS_pipe2,
-        // Sockets the broker passed in (never new ones).
-        SYS_recvmsg,
-        SYS_sendmsg,
-        SYS_recvfrom,
+        // Sockets: those the broker passed in, and the one Unix stream pair below. Sending and
+        // receiving are allowed further down, without MSG_OOB.
         SYS_shutdown,
         SYS_getsockname,
         SYS_getpeername,
@@ -380,6 +388,11 @@ fn base(list: &mut AllowList, spec: &FilterSpec) -> Result<(), BackendError> {
         SYS_clone,
         any_of(0, &[GLIBC_THREAD_FLAGS, MUSL_THREAD_FLAGS])?,
     );
+    // Tokio's signal driver: `UnixStream::pair()` at the first runtime start whenever tokio's
+    // `signal` or `process` feature is compiled in, as in any build together with my-cm's
+    // interface (`signal`) or with zbus's `tokio` feature (`process`; module documentation).
+    // Only that form: a pair connected to itself.
+    list.allow_when(SYS_socketpair, vec![socket_rule(AF_UNIX, SOCK_STREAM, 0)?]);
     list.allow_when(SYS_mmap, without_bits(2, PROT_EXEC as u64)?);
     list.allow_when(SYS_mprotect, without_bits(2, PROT_EXEC as u64)?);
     // No executable memfd, and none backed by huge pages (a worker's buffers are small; huge
@@ -460,14 +473,19 @@ fn base(list: &mut AllowList, spec: &FilterSpec) -> Result<(), BackendError> {
             condition(2, Len::Qword, Op::Eq, 0)?,
         ])?],
     );
+    // Sending and receiving, never with MSG_OOB: out-of-band data on a Unix stream is the
+    // kernel code behind CVE-2025-38236 (exploited from Chrome's renderer sandbox, whose fix is
+    // the same seccomp rule), and on TCP it is urgent data, which nothing of ours sends or
+    // reads. The flags are an `int`.
+    list.allow_when(SYS_sendmsg, vec![without_oob(2)?]);
+    list.allow_when(SYS_recvmsg, vec![without_oob(2)?]);
+    list.allow_when(SYS_recvfrom, vec![without_oob(3)?]);
     list.allow_when(
         SYS_sendto,
-        vec![SeccompRule::new(vec![condition(
-            4,
-            Len::Qword,
-            Op::Eq,
-            0,
-        )?])?],
+        vec![SeccompRule::new(vec![
+            condition(4, Len::Qword, Op::Eq, 0)?,
+            without_bits32(3, MSG_OOB as u64)?,
+        ])?],
     );
     Ok(())
 }
@@ -548,15 +566,16 @@ fn resolver(list: &mut AllowList) -> Result<(), BackendError> {
     list.allow(&[
         libc::SYS_connect,
         libc::SYS_bind,
-        libc::SYS_sendto,
-        libc::SYS_sendmmsg,
-        libc::SYS_recvmmsg,
         libc::SYS_faccessat,
         libc::SYS_faccessat2,
         // Answered ENOTSUP by the compatibility filter (systemd probes socket attributes).
         libc::SYS_fgetxattr,
         libc::SYS_fsetxattr,
     ]);
+    // To any address, never with MSG_OOB (as in the base list).
+    list.allow_when(libc::SYS_sendto, vec![without_oob(3)?]);
+    list.allow_when(libc::SYS_sendmmsg, vec![without_oob(3)?]);
+    list.allow_when(libc::SYS_recvmmsg, vec![without_oob(3)?]);
     #[cfg(target_arch = "x86_64")]
     list.allow(&[libc::SYS_access]);
     let mut settable = SETTABLE_SOCKET_OPTIONS.to_vec();
@@ -639,14 +658,95 @@ pub(crate) fn programs(spec: &FilterSpec) -> Result<Vec<BpfProgram>, BackendErro
         )?;
         programs.push(BpfProgram::try_from(filter)?);
     }
-    let filter = SeccompFilter::new(
-        allow_list(spec)?,
-        SeccompAction::KillProcess,
-        SeccompAction::Allow,
-        ARCH,
-    )?;
+    let denied = if spec.trap_denied {
+        SeccompAction::Trap
+    } else {
+        SeccompAction::KillProcess
+    };
+    let filter = SeccompFilter::new(allow_list(spec)?, denied, SeccompAction::Allow, ARCH)?;
     programs.push(BpfProgram::try_from(filter)?);
     Ok(programs)
+}
+
+/// Installs the `SIGSYS` handler of [`FilterSpec::trap_denied`]: it writes
+/// `seccomp denied system call <number>` to standard error and ends the process with status 159
+/// (128 + `SIGSYS`). Tests only (`Policy::report_denied_calls_for_tests`).
+pub(crate) fn report_denied_calls() -> Result<(), Error> {
+    // SAFETY: a zeroed `sigaction` is a valid value; the fields set below are the handler, its
+    // flags and an empty mask, and `sigaction` reads it once. `confine` runs single-threaded.
+    let installed = unsafe {
+        let mut action: libc::sigaction = std::mem::zeroed();
+        action.sa_sigaction = denied_call as *const () as libc::sighandler_t;
+        action.sa_flags = libc::SA_SIGINFO;
+        libc::sigemptyset(&mut action.sa_mask);
+        libc::sigaction(libc::SIGSYS, &action, std::ptr::null_mut())
+    };
+    if installed != 0 {
+        return Err(crate::error::step("sigaction SIGSYS")(
+            rustix::io::Errno::from_raw_os_error(
+                std::io::Error::last_os_error()
+                    .raw_os_error()
+                    .unwrap_or(libc::EINVAL),
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// The start of the line [`denied_call`] writes.
+const DENIED_PREFIX: &[u8] = b"seccomp denied system call ";
+
+/// The longest line: the prefix, a sign and ten digits (`i32::MIN`), the newline.
+const DENIED_LINE_LEN: usize = DENIED_PREFIX.len() + 11 + 1;
+
+/// Writes `seccomp denied system call <number>\n` into `line` without allocating (it runs in a
+/// signal handler) and returns its length.
+fn denied_call_line(number: i32, line: &mut [u8; DENIED_LINE_LEN]) -> usize {
+    line[..DENIED_PREFIX.len()].copy_from_slice(DENIED_PREFIX);
+    let mut end = DENIED_PREFIX.len();
+    if number < 0 {
+        line[end] = b'-';
+        end += 1;
+    }
+    // At most ten digits (`u32::MAX` has ten), least significant first.
+    let mut digits = [0u8; 10];
+    let mut count = 0;
+    let mut rest = number.unsigned_abs();
+    loop {
+        digits[count] = b'0' + u8::try_from(rest % 10).unwrap_or(0);
+        count += 1;
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    for digit in digits[..count].iter().rev() {
+        line[end] = *digit;
+        end += 1;
+    }
+    // 27 + 1 + 10 = 38 bytes at most so far: the newline is the 39th, the buffer's last.
+    line[end] = b'\n';
+    end + 1
+}
+
+/// The `SIGSYS` handler of [`report_denied_calls`]: async-signal-safe (two system calls on a
+/// buffer on the stack).
+extern "C" fn denied_call(
+    _signal: libc::c_int,
+    info: *mut libc::siginfo_t,
+    _context: *mut libc::c_void,
+) {
+    // `siginfo_t` for `SIGSYS` (`_sigsys`): the call's address at byte 16, the call's number
+    // (an `int`) at byte 24, on every 64-bit Linux architecture.
+    // SAFETY: the kernel passes a valid `siginfo_t` (128 bytes) to an `SA_SIGINFO` handler.
+    let number = unsafe { info.cast::<u8>().add(24).cast::<i32>().read_unaligned() };
+    let mut line = [0u8; DENIED_LINE_LEN];
+    let length = denied_call_line(number, &mut line);
+    // SAFETY: a write of a stack buffer to standard error, then the end of the process.
+    unsafe {
+        libc::write(2, line.as_ptr().cast(), length);
+        libc::_exit(128 + libc::SIGSYS)
+    }
 }
 
 /// Builds and installs the filters on every thread of the process (`SECCOMP_FILTER_FLAG_TSYNC`;
@@ -664,12 +764,27 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
+    #[test]
+    fn the_denied_call_line_fits_every_number() {
+        let line = |number: i32| {
+            let mut buffer = [0u8; DENIED_LINE_LEN];
+            let length = denied_call_line(number, &mut buffer);
+            String::from_utf8(buffer[..length].to_vec()).unwrap()
+        };
+        assert_eq!(line(0), "seccomp denied system call 0\n");
+        assert_eq!(line(53), "seccomp denied system call 53\n");
+        assert_eq!(line(i32::MAX), "seccomp denied system call 2147483647\n");
+        assert_eq!(line(i32::MIN), "seccomp denied system call -2147483648\n");
+        assert_eq!(line(i32::MIN).len(), DENIED_LINE_LEN);
+        assert_eq!(line(-1), "seccomp denied system call -1\n");
+    }
+
     /// Calls that must never be in the allow-list, whatever the groups.
     fn forbidden() -> Vec<libc::c_long> {
         use libc::*;
+        // `socketpair` is allowed in one form only (Tokio's signal driver), checked on its own.
         let mut calls = vec![
             SYS_socket,
-            SYS_socketpair,
             SYS_connect,
             SYS_bind,
             SYS_listen,
@@ -758,6 +873,7 @@ mod tests {
             refuse_opens,
             own_pid: 1234,
             resolver: None,
+            trap_denied: false,
         }
     }
 
@@ -796,6 +912,33 @@ mod tests {
             }
             if spec.resolver.is_some() {
                 prop_assert!(!rules[&libc::SYS_socket].is_empty());
+            }
+            // A Unix stream pair and nothing else: no datagram or sequenced-packet pair, no
+            // other family.
+            prop_assert_eq!(
+                &rules[&libc::SYS_socketpair],
+                &vec![socket_rule(libc::AF_UNIX, libc::SOCK_STREAM, 0).unwrap()]
+            );
+            // Every rule of every send and receive call refuses MSG_OOB on its flags.
+            for (call, flags) in [
+                (libc::SYS_sendmsg, 2),
+                (libc::SYS_recvmsg, 2),
+                (libc::SYS_sendto, 3),
+                (libc::SYS_recvfrom, 3),
+                (libc::SYS_sendmmsg, 3),
+                (libc::SYS_recvmmsg, 3),
+            ] {
+                let Some(call_rules) = rules.get(&call) else {
+                    continue;
+                };
+                prop_assert!(!call_rules.is_empty(), "system call {call} has no condition");
+                let no_oob = format!("{:?}", without_bits32(flags, libc::MSG_OOB as u64).unwrap());
+                for rule in call_rules {
+                    prop_assert!(
+                        format!("{rule:?}").contains(&no_oob),
+                        "system call {call} allows MSG_OOB: {rule:?}"
+                    );
+                }
             }
         }
 
@@ -999,6 +1142,7 @@ mod tests {
             (SYS_flock, "flock"),
             (SYS_accept4, "accept4"),
             (SYS_socket, "socket"),
+            (SYS_socketpair, "socketpair"),
             (SYS_connect, "connect"),
             (SYS_bind, "bind"),
             (SYS_sendmmsg, "sendmmsg"),

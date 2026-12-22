@@ -180,12 +180,22 @@ and reaps it if it can (a writer held by another program's tracer stays a harmle
   (`openat` with `O_CREAT`/`O_TMPFILE`, `fchmod`), `futex` only wait and wake (no PI or requeue),
   `getsockopt`/`setsockopt` only for listed (level, option) pairs, short allow-lists for `fcntl`,
   `ioctl` and `prctl`, signals only to the worker itself, `prlimit` read-only, `sendto` without
-  an address. A golden test fixes the allow-list and each rule's conditions per architecture
-(x86_64 run in CI, aarch64 built in CI). Extra
-  calls a session kind needs come as typed groups (folder files, accepting connections, socket
-  options), never as hand-edited lists.
-- `sendmsg` is not filtered, so a worker could address datagrams anywhere on a UDP socket: the
-  broker never hands a worker a UDP socket unless Landlock ABI 10 (UDP rules) is enforced.
+  an address, `socketpair` only as a Unix stream pair (Tokio's signal driver makes one per
+  process when its runtime starts; tokio's `signal` or `process` feature compiles it in, and
+  Cargo turns those on for every crate built together with one that asks: the interface asks
+  for `signal`, zbus's `tokio` feature in `crates/platform` for `process`; so a worker must
+  survive it however it was built, and the sandbox, worker and broker tests build with it on
+  purpose), and no send or receive call (`sendto`, `sendmsg`, `sendmmsg`, `recvfrom`,
+  `recvmsg`, `recvmmsg`) with `MSG_OOB`: out-of-band data on a Unix stream is the kernel code
+  behind CVE-2025-38236, exploited from Chrome's renderer sandbox, whose fix is the same rule;
+  on TCP it is urgent data, which nothing of ours sends or reads (no `MSG_OOB` in our code,
+  Tokio or mio; a call that used it would be killed in the tests). A golden test fixes the
+  allow-list and each rule's conditions per architecture (x86_64 run in CI, aarch64 built in
+  CI). Extra calls a session kind needs come as typed groups (folder files, accepting
+  connections, socket options), never as hand-edited lists.
+- `sendmsg`'s destination is not filtered, so a worker could address datagrams anywhere on a UDP
+  socket: the broker never hands a worker a UDP socket unless Landlock ABI 10 (UDP rules) is
+  enforced.
 - An empty root alone would not be a wall for a folder: a directory descriptor opened before
   `pivot_root` still reaches its parents through `..` (found by the security review). That is why
   folders are bound into the new root and reopened from inside; the tests walk `..` with
@@ -1067,6 +1077,14 @@ nothing in `crates/` depends on the interface toolkit).
   running as the user (10.4); the session header shows whom the token belongs to.
 - A user can allow reduced isolation on a kernel without Landlock; my-cm then says so on every
   session.
+- A worker holds a Unix stream pair (Tokio's signal driver, 2.2), so it can send descriptors to
+  itself with `SCM_RIGHTS` and keep them in flight as long as it lives, or build reference
+  cycles of in-flight sockets for the kernel's Unix garbage collector, the code behind
+  CVE-2021-0920 and CVE-2024-26923. Seccomp cannot look inside a message to refuse this, and
+  Chrome's renderer sandbox accepts the same exposure. What bounds it is the descriptor limit
+  (`DEFAULT_MAX_OPEN_FILES`, 128): the kernel checks the per-user in-flight count against the
+  sender's limit, so all workers together stay below what the user's other programs may send.
+  The limit must therefore stay at 128 or below.
 
 ## 11. Decisions
 

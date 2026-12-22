@@ -41,7 +41,10 @@ tracing.workspace = true
 my-cm-ipc = { path = "../ipc" }
 proptest = { workspace = true, features = ["std"] }
 rustix = { workspace = true, features = ["std", "net", "fs"] }
-tokio = { workspace = true, features = ["net", "rt", "time", "macros", "test-util", "io-util"] }
+# `signal`: the tests run with Tokio's signal driver, as any build together with a crate that
+# turns on tokio's `signal` or `process` feature does (my-cm's interface: `signal`; zbus's
+# `tokio` feature: `process`); the descriptor count of the handover test must hold with it.
+tokio = { workspace = true, features = ["net", "rt", "time", "macros", "test-util", "io-util", "signal"] }
 
 # Both re-execute their own binary as the resolver helper (and `handover` also as a session
 # worker), which the libtest harness cannot do, so they have their own `main` (as crates/ipc's

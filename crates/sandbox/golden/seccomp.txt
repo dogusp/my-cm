@@ -91,8 +91,8 @@ prlimit64 { arg_index: 0, arg_len: Qword, operator: Eq, value: 0 }, { arg_index:
 pwrite64
 read
 readv
-recvfrom
-recvmsg
+recvfrom { arg_index: 3, arg_len: Dword, operator: MaskedEq(1), value: 0 }
+recvmsg { arg_index: 2, arg_len: Dword, operator: MaskedEq(1), value: 0 }
 restart_syscall
 rseq
 rt_sigaction
@@ -100,12 +100,13 @@ rt_sigprocmask
 rt_sigreturn
 sched_getaffinity
 sched_yield
-sendmsg
-sendto { arg_index: 4, arg_len: Qword, operator: Eq, value: 0 }
+sendmsg { arg_index: 2, arg_len: Dword, operator: MaskedEq(1), value: 0 }
+sendto { arg_index: 4, arg_len: Qword, operator: Eq, value: 0 }, { arg_index: 3, arg_len: Dword, operator: MaskedEq(1), value: 0 }
 set_robust_list
 set_tid_address
 shutdown
 sigaltstack
+socketpair { arg_index: 0, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
 statx
 tgkill { arg_index: 0, arg_len: Dword, operator: Eq, value: 1234 }
 uname
@@ -154,9 +155,9 @@ x86_64: + access
 + fsetxattr
 + getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 270 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 9 }
 + ioctl { arg_index: 1, arg_len: Dword, operator: Eq, value: 35123 }
-+ recvmmsg
-+ sendmmsg
-+ sendto
++ recvmmsg { arg_index: 3, arg_len: Dword, operator: MaskedEq(1), value: 0 }
++ sendmmsg { arg_index: 3, arg_len: Dword, operator: MaskedEq(1), value: 0 }
++ sendto { arg_index: 3, arg_len: Dword, operator: MaskedEq(1), value: 0 }
 + setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 0 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 11 }
 + setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 7 }
 + setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 8 }
@@ -182,7 +183,6 @@ x86_64: + access
 + socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 2 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 6 }
 + socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 2 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
 + socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 2 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 17 }
-- sendto { arg_index: 4, arg_len: Qword, operator: Eq, value: 0 }
 [resolver without unix sockets]
 x86_64: + access
 + bind
@@ -196,9 +196,9 @@ x86_64: + access
 + fsetxattr
 + getsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 270 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 9 }
 + ioctl { arg_index: 1, arg_len: Dword, operator: Eq, value: 35123 }
-+ recvmmsg
-+ sendmmsg
-+ sendto
++ recvmmsg { arg_index: 3, arg_len: Dword, operator: MaskedEq(1), value: 0 }
++ sendmmsg { arg_index: 3, arg_len: Dword, operator: MaskedEq(1), value: 0 }
++ sendto { arg_index: 3, arg_len: Dword, operator: MaskedEq(1), value: 0 }
 + setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 0 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 11 }
 + setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 7 }
 + setsockopt { arg_index: 1, arg_len: Dword, operator: Eq, value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 8 }
@@ -224,4 +224,3 @@ x86_64: + access
 + socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 2 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 1 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 6 }
 + socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 2 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 0 }
 + socket { arg_index: 0, arg_len: Dword, operator: Eq, value: 2 }, { arg_index: 1, arg_len: Dword, operator: MaskedEq(4294440959), value: 2 }, { arg_index: 2, arg_len: Dword, operator: Eq, value: 17 }
-- sendto { arg_index: 4, arg_len: Qword, operator: Eq, value: 0 }

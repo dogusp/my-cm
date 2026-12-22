@@ -28,7 +28,10 @@ my-cm-sandbox = { path = ".", features = ["test-switches"] }
 proptest = { workspace = true, features = ["std"] }
 rustix = { workspace = true, features = ["std", "fs", "mm", "net", "process", "pipe", "rand", "system", "thread"] }
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "net", "time"] }
+# `signal`: the Tokio case runs with the signal driver (a Unix stream pair at runtime start),
+# which tokio's `signal` or `process` feature compiles in: my-cm's interface asks for `signal`,
+# zbus's `tokio` feature (crates/platform) for `process`. The filter must allow it.
+tokio = { workspace = true, features = ["rt-multi-thread", "net", "time", "signal"] }
 
 # The confinement tests re-execute their own binary as the confined worker, so they need their own
 # `main` (libtest runs every test on a thread of its own, and a process must be single-threaded to

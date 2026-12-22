@@ -87,6 +87,11 @@ impl Drop for Worker {
 fn main_side() -> TestResult {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
     let port = listener.local_addr()?.port();
+    // The first runtime with I/O sets up what Tokio keeps for the whole process (its signal
+    // driver's Unix stream pair, whenever the `signal` feature is compiled in, as it is in any
+    // build together with my-cm's interface): counted before, so that only what the broker and
+    // the handover leave behind is measured.
+    common::block_on(async {})?;
     let before = open_fds()?;
     common::block_on(async {
         let broker = Broker::new(BrokerConfig::default(), common::helper("honest")?)?;

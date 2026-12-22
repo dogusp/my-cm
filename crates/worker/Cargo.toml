@@ -58,4 +58,7 @@ my-cm-worker = { path = ".", features = ["test-support"] }
 tempfile.workspace = true
 proptest = { workspace = true, features = ["std"] }
 rustix = { workspace = true, features = ["std", "net", "process", "fs"] }
-tokio = { workspace = true, features = ["rt", "net", "time", "macros", "sync"] }
+# `signal`: the workers these tests start are built with Tokio's signal driver, as in any build
+# together with a crate that turns on tokio's `signal` or `process` feature (my-cm's interface:
+# `signal`; zbus's `tokio` feature: `process`), so the sandbox is tested against it.
+tokio = { workspace = true, features = ["rt", "net", "time", "macros", "sync", "signal"] }

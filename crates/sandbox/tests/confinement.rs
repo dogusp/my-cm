@@ -151,6 +151,14 @@ mod helper {
             "forbidden" => forbidden(walls, args),
             "allowed" => allowed(walls),
             "tokio" => tokio_worker(walls),
+            "denied_reported" => {
+                // The tests' diagnostic: a denied call is named instead of a silent kill.
+                confine_or_exit(&walls.policy().report_denied_calls_for_tests());
+                // SAFETY: PTRACE_TRACEME takes no pointers; the filter denies the call anyway.
+                unsafe { libc::syscall(libc::SYS_ptrace, libc::PTRACE_TRACEME, 0, 0, 0) };
+                println!("survived=yes");
+                std::process::exit(0)
+            }
             "threads" => threads(),
             "kept_directory" => kept_directory(),
             "exit" => std::process::exit(args[0].parse().unwrap()),
@@ -451,15 +459,79 @@ mod helper {
         let program = c"/bin/true";
         let argv = [program.as_ptr(), std::ptr::null()];
         let envp = [std::ptr::null::<libc::c_char>()];
+        // The one socket pair a worker may make (Tokio's signal driver), for the MSG_OOB cases.
+        let stream = rustix::net::socketpair(
+            rustix::net::AddressFamily::UNIX,
+            rustix::net::SocketType::STREAM,
+            rustix::net::SocketFlags::CLOEXEC | rustix::net::SocketFlags::NONBLOCK,
+            None,
+        )
+        .map(|(ours, _theirs)| ours);
+        // Without the pair the case would prove nothing: fail rather than call with -1.
+        if call.ends_with("_oob") && stream.is_err() {
+            println!("stream={stream:?}");
+            std::process::exit(3);
+        }
+        let stream_fd = stream.as_ref().map_or(-1, |fd| fd.as_raw_fd());
+        let mut message_byte = [0u8; 1];
+        let mut vector = libc::iovec {
+            iov_base: message_byte.as_mut_ptr().cast(),
+            iov_len: 1,
+        };
+        // SAFETY: an all-zero msghdr is valid (no name, no control data); one vector is set.
+        let mut message: libc::msghdr = unsafe { std::mem::zeroed() };
+        message.msg_iov = std::ptr::addr_of_mut!(vector);
+        message.msg_iovlen = 1;
+        // SAFETY: as above, for the mmsghdr that wraps it.
+        let mut messages: libc::mmsghdr = unsafe { std::mem::zeroed() };
+        messages.msg_hdr = message;
 
         // SAFETY: each call is made to be refused by the filter; arguments are valid or null.
         let result = unsafe {
             use libc::*;
             match call {
                 "socket" => syscall(SYS_socket, AF_INET, SOCK_STREAM, 0),
+                // Only a Unix stream pair is allowed (Tokio's signal driver): any other kind is
+                // killed.
                 "socketpair" => {
                     let mut pair = [0; 2];
-                    syscall(SYS_socketpair, AF_UNIX, SOCK_STREAM, 0, pair.as_mut_ptr())
+                    syscall(SYS_socketpair, AF_UNIX, SOCK_DGRAM, 0, pair.as_mut_ptr())
+                }
+                "socketpair_seqpacket" => {
+                    let mut pair = [0; 2];
+                    syscall(
+                        SYS_socketpair,
+                        AF_UNIX,
+                        SOCK_SEQPACKET,
+                        0,
+                        pair.as_mut_ptr(),
+                    )
+                }
+                "socketpair_inet" => {
+                    let mut pair = [0; 2];
+                    syscall(SYS_socketpair, AF_INET, SOCK_STREAM, 0, pair.as_mut_ptr())
+                }
+                "socketpair_protocol" => {
+                    let mut pair = [0; 2];
+                    syscall(SYS_socketpair, AF_UNIX, SOCK_STREAM, 1, pair.as_mut_ptr())
+                }
+                // Out-of-band data on a Unix stream (CVE-2025-38236), in every call that takes
+                // the flag.
+                "sendto_oob" => syscall(SYS_sendto, stream_fd, byte.as_ptr(), 1, MSG_OOB, 0, 0),
+                "recvfrom_oob" => syscall(
+                    SYS_recvfrom,
+                    stream_fd,
+                    message_byte.as_mut_ptr(),
+                    1,
+                    MSG_OOB,
+                    0,
+                    0,
+                ),
+                "sendmsg_oob" => syscall(SYS_sendmsg, stream_fd, &raw const message, MSG_OOB),
+                "recvmsg_oob" => syscall(SYS_recvmsg, stream_fd, &raw mut message, MSG_OOB),
+                "sendmmsg_oob" => syscall(SYS_sendmmsg, stream_fd, &raw mut messages, 1, MSG_OOB),
+                "recvmmsg_oob" => {
+                    syscall(SYS_recvmmsg, stream_fd, &raw mut messages, 1, MSG_OOB, 0)
                 }
                 "connect" => syscall(SYS_connect, 3, address, length),
                 "bind" => syscall(SYS_bind, 3, address, length),
@@ -669,6 +741,16 @@ mod helper {
         );
         let joined = std::thread::spawn(|| 6 * 7).join().unwrap();
         println!("thread={joined}");
+        // The Unix stream pair of Tokio's signal driver, with the flags it asks for.
+        println!(
+            "socketpair_stream={}",
+            errno(rustix::net::socketpair(
+                rustix::net::AddressFamily::UNIX,
+                rustix::net::SocketType::STREAM,
+                rustix::net::SocketFlags::CLOEXEC | rustix::net::SocketFlags::NONBLOCK,
+                None,
+            ))
+        );
         println!(
             "core_limit={:?}",
             rustix::process::getrlimit(rustix::process::Resource::Core).maximum
@@ -1126,11 +1208,14 @@ mod helper {
     }
 
     fn tokio_worker(walls: Walls) -> ! {
+        // A call the filter denies is named on standard error (the runtime's threads make the
+        // most varied calls, and CI is where an unexpected one shows up).
         let policy = walls
             .policy()
             .keep_fd(fd(3))
             .keep_fd(fd(4))
-            .allow_syscalls(SyscallGroup::SocketOptions);
+            .allow_syscalls(SyscallGroup::SocketOptions)
+            .report_denied_calls_for_tests();
         confine_or_exit(&policy);
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(4)
@@ -1429,6 +1514,36 @@ mod parent {
         probe().user_namespaces == UserNamespaceSupport::Available
     }
 
+    /// `Policy::report_denied_calls_for_tests`: the denied call's number on standard error and
+    /// exit status 159, instead of the silent `SIGSYS` kill.
+    fn a_denied_call_is_named_with_the_test_switch() {
+        let walls = Walls::LandlockOnly;
+        let mut command = WorkerCommand::new(std::env::current_exe().unwrap());
+        command.arg(HELPER).arg("denied_reported").arg(walls.name());
+        let (out_read, out_write) =
+            rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC).unwrap();
+        let (err_read, err_write) =
+            rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC).unwrap();
+        command.fd(1, out_write).fd(2, err_write);
+        let mut worker = command.spawn().unwrap();
+        let mut output = String::new();
+        std::fs::File::from(out_read)
+            .read_to_string(&mut output)
+            .unwrap();
+        let mut errors = String::new();
+        std::fs::File::from(err_read)
+            .read_to_string(&mut errors)
+            .unwrap();
+        let exit = worker.wait().unwrap();
+        assert_eq!(exit, WorkerExit::Exited(159), "{output}{errors}");
+        assert!(!output.contains("survived"), "{output}");
+        assert_eq!(
+            errors,
+            format!("seccomp denied system call {}\n", libc::SYS_ptrace),
+            "{output}"
+        );
+    }
+
     /// Whether `walls` can be built here; the namespace wall alone cannot without user
     /// namespaces, and then `confine` must refuse (checked by `refused_without_namespaces`).
     fn possible(walls: Walls) -> bool {
@@ -1676,6 +1791,7 @@ mod parent {
         assert_eq!(run.get("clone3"), format!("-1 {}", libc::ENOSYS));
         assert_eq!(run.get("openat2"), format!("-1 {}", libc::ENOSYS));
         assert_eq!(run.get("thread"), "42");
+        assert_eq!(run.get("socketpair_stream"), "ok");
         assert_eq!(run.get("core_limit"), "Some(0)");
         assert_eq!(run.get("getrandom"), "ok");
         assert_eq!(run.get("tgkill_self"), "0");
@@ -2109,6 +2225,15 @@ mod parent {
     const FORBIDDEN: &[&str] = &[
         "socket",
         "socketpair",
+        "socketpair_seqpacket",
+        "socketpair_inet",
+        "socketpair_protocol",
+        "sendto_oob",
+        "recvfrom_oob",
+        "sendmsg_oob",
+        "recvmsg_oob",
+        "sendmmsg_oob",
+        "recvmmsg_oob",
         "connect",
         "bind",
         "listen",
@@ -2330,6 +2455,10 @@ mod parent {
             ("spawn_errors".into(), Box::new(spawn_errors)),
             ("exit_and_kill".into(), Box::new(exit_and_kill)),
             ("threads_are_refused".into(), Box::new(threads)),
+            (
+                "a_denied_call_is_named_with_the_test_switch".into(),
+                Box::new(a_denied_call_is_named_with_the_test_switch),
+            ),
             (
                 "a_kept_directory_is_refused".into(),
                 Box::new(kept_directory),
