@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/platform"]
+members = ["crates/platform", "crates/ipc"]
 # The M0 research projects are standalone and build on their own.
 exclude = ["research"]
 
@@ -76,6 +76,8 @@ base64ct = { version = "1.8.3", default-features = false }
 glob = "0.3.4"
 hmac = { version = "0.13.0", default-features = false }
 sha1 = { version = "0.11.0", default-features = false }
+# The `Verifier` trait, to check a host certificate's CA signature over the exact bytes received.
+signature = { version = "3.0.0", default-features = false }
 ssh-key = { version = "=0.7.1", default-features = false }
 ssh2-config = { version = "=0.10.0", default-features = false }
 

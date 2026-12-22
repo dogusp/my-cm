@@ -1,0 +1,32 @@
+# Fuzz targets for the parsers of untrusted input (ARCHITECTURE sections 2.1 and 2.4).
+# Run with `cargo +nightly fuzz run <target>`; a workspace of its own, so the main workspace
+# builds on stable without libFuzzer.
+[package]
+name = "my-cm-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4.13"
+my-cm-ipc = { path = "../crates/ipc" }
+
+[[bin]]
+name = "ipc_to_worker"
+path = "fuzz_targets/ipc_to_worker.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ipc_from_worker"
+path = "fuzz_targets/ipc_from_worker.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,29 @@
+[package]
+name = "my-cm-ipc"
+description = "Messages, file descriptors and shared buffers between my-cm and its session workers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+postcard = { workspace = true, features = ["alloc"] }
+rustix = { workspace = true, features = ["std", "event", "fs", "mm", "net"] }
+serde = { workspace = true, features = ["std", "derive"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "rt", "time"] }
+
+[dev-dependencies]
+proptest = { workspace = true, features = ["std"] }
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+# Runs a real worker-side child process: the binary re-executes itself in a child role, which the
+# libtest harness cannot do without a placeholder test, so it has its own `main`.
+[[test]]
+name = "child_process"
+harness = false
+
+[lints]
+workspace = true
