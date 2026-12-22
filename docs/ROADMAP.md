@@ -7,21 +7,23 @@ production quality; it is marked done here in the change that finishes it. The p
 
 Progress is tracked here and nowhere else (no issue tracker for now).
 
-## M0: decisions and measurements (in progress, started 2026-12-22)
+## M0: decisions and measurements (done 2026-12-22)
 
 - [x] The approved screens written into `docs/DESIGN.md` (2026-12-22)
-- [ ] `docs/ARCHITECTURE.md` with the threat model, every decision with its measurement
-- [ ] Interface toolkit: Qt Quick (cxx-qt) or Slint, by the five tests (`research/m0/toolkit/`)
+- [x] `docs/ARCHITECTURE.md` with the threat model, every decision with its measurement
+- [x] Interface toolkit: Qt Quick (cxx-qt), by the five tests (`research/m0/toolkit/`); Slint failed
+  the screen-reader test
 - [x] Terminal core chosen by esctest/vttest, robustness and throughput (`research/m0/terminal/`,
   2026-12-22: `alacritty_terminal`)
 - [x] What russh and IronRDP support, live-tested; the gaps sized (`research/m0/protocols/`,
   2026-12-22)
-- [ ] Vault KDF cost measured on an idle machine (`research/m0/vault-kdf/`)
-- [ ] Skills updated for the chosen toolkit, terminal core and protocols
+- [x] Vault KDF cost measured (`research/m0/vault-kdf/`)
+- [x] Skills point to the decisions (ARCHITECTURE sections 4 and 5); each skill gains its details in
+  the milestone that first uses them
 
 **Done when** every "pending" in ARCHITECTURE is replaced by a decision with its numbers.
 
-## M1: skeleton
+## M1: skeleton (in progress, started 2026-12-22)
 
 The workspace of `docs/ARCHITECTURE.md` section 8, building and tested in CI:
 

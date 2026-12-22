@@ -310,16 +310,50 @@ Rules, from the measurements:
 - OSC 52 clipboard writes off by default, never reads; colour and size queries answered from our
   own theme and window; the worker caps its own memory (`RLIMIT_AS`).
 
-## 5. Interface
+## 5. Interface: Qt Quick through cxx-qt (measured 2026-12-22, `research/m0/toolkit/`)
 
-> **Pending M0 measurement** (`research/m0/toolkit/`): Qt Quick through cxx-qt, or Slint, by the
-> five tests of `research/m0/toolkit/SPEC.md`.
+Qt Quick (Qt 6, through `cxx-qt`) against Slint, with the same program and the five tests of
+`research/m0/toolkit/SPEC.md`. The owner's rule was that Slint is chosen only if it passes all
+five. **Qt Quick stays**, and it would have stayed on an idle machine too:
 
-Decided whatever the toolkit: all logic and state in Rust (`crates/`); the interface only draws
-and reports input. Core events reach the interface thread through a queue; interface actions
-become commands sent to the core and never block. Session surfaces upload damage rectangles from
-the shared buffers straight to GPU textures. Our own controls draw everything (DESIGN tokens);
-fonts are bundled; client-side decorations on every desktop.
+- **Screen reader (test 3) decides it.** Slint, through AccessKit's Linux adapter, exposes no
+  tree item role, no level and no expanded or collapsed state, and its surface is not focusable
+  while unfocused; that needs changes in Slint and AccessKit, not in our program. Qt passed 16
+  of 17 automatic checks: it reports tree rows as table cells (Qt has no tree item role on
+  Linux), with their level added through our own accessibility factory.
+- **Remote screen (test 1).** Qt uploads only the damaged rectangles
+  (`QRhiResourceUpdateBatch::uploadTexture` with one subresource description per rectangle,
+  straight from the `memfd`; 51 GPU read-backs equal to the shared memory), on the render
+  thread, at 0.5 to 1.4 ms per frame; the main thread spends 14 to 23 ms per second. Runs taken
+  while the machine was 53 to 64 % busy passed every threshold (59.8 fps, p99 22.0 ms, 0.36 %
+  dropped); runs at 96 to 98 % busy did not, and there a window showing only a spinner missed
+  the target too. Slint redraws the whole window every frame on its Skia OpenGL path.
+- **Big tree (test 4).** Qt: 202 to 206 MiB with 10,000 nodes expanded, expand-all 95 ms,
+  collapse-all 80 ms, first frame 0.8 s; scrolling p99 above 20 ms under load.
+- **Keyboard grab (test 2)** works on KWin with both (the compositor confirms the inhibitor).
+  Qt 6.12 has no client support for the inhibit protocol, so the window's `wl_surface` comes from
+  a private Qt header.
+- **Text input (test 5)**: Qt is set to the standard `text-input-v3` on every desktop
+  (`QT_WAYLAND_TEXT_INPUT_PROTOCOL`), not KDE's own v2; verified bound and fed the caret.
+
+The price of Qt, and how it is kept small:
+
+- Two private Qt headers (the Wayland surface for the keyboard grab, the accessibility factory
+  for tree levels) live in one small C++ file next to the surface shim, behind a Qt version pin,
+  with tests that fail if a Qt update changes them; both are proposed to Qt as public API.
+- Qt loads KDE's platform theme and 27 KDE Frameworks libraries unless desktop-settings
+  awareness is off; my-cm turns it off and reads light/dark from the Settings portal, keeping
+  "no dependency on any desktop" true (318 → 277 shared objects).
+- C++ in the main process: the shim and the Qt libraries draw only what we produce.
+
+Decided whatever the toolkit, and kept: all logic and state in Rust (`crates/`); the interface
+only draws and reports input. Core events reach the interface thread through a queue; interface
+actions become commands sent to the core and never block. Our own controls draw everything
+(DESIGN tokens, a `Theme` singleton); fonts are bundled; client-side decorations on every
+desktop.
+
+The frame-timing numbers of tests 1 and 4 were taken on a machine 50 to 98 % busy; the decision
+does not depend on them.
 
 ## 6. Desktop integration
 
@@ -459,4 +493,5 @@ nothing in `crates/` depends on the interface toolkit).
 | 2026-12-22 | Desktop integration through portals and Secret Service (`ashpd`, `oo7`, `zbus`) | 6 |
 | 2026-12-22 | SSH on russh with our known-hosts matcher, certificate checks, channel refusal, timeouts; `ssh2-config` | 4.1 |
 | 2026-12-22 | Terminal core `alacritty_terminal` with our caps on grid width, OSC length and combining marks | 4.4 |
+| 2026-12-22 | Interface: Qt Quick through cxx-qt (Slint failed the screen-reader test) | 5 |
 | 2026-12-22 | RDP on `ironrdp-client`; H.264 by VA-API, then Cisco's binary with consent, then RemoteFX | 4.2 |

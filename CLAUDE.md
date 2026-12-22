@@ -7,8 +7,8 @@ Windows, native on Linux and the same on every distribution and desktop. It stan
 code is shared with the owner's other projects.
 
 Read `docs/ARCHITECTURE.md`, `docs/ROADMAP.md` and `docs/DESIGN.md` before any work: they are the
-plan. M0 is filling in the parts of ARCHITECTURE marked "pending" with measurements
-(`research/m0/`, started 2026-12-22); no product code goes in until M0 is done.
+plan. M0 (decisions and measurements, `research/m0/`) was finished on 2026-12-22; M1 builds the
+skeleton.
 
 ## Hard rules
 
@@ -107,14 +107,9 @@ plan. M0 is filling in the parts of ARCHITECTURE marked "pending" with measureme
   speed. Each point is measured in M0 and written into ARCHITECTURE with its numbers:
   - **Qt Quick through `cxx-qt`**; session surfaces (terminal, remote screens) drawn on the GPU by
     a small C++ `QQuickItem` shim (scene graph textures, damage rectangles), never QPainter.
-    **Slint is measured against it in M0** (the owner, 2026-12-16): my-mail's reason for Qt
-    (rich text and HTML ready made) does not apply here, and pure Rust would drop the C++ layer.
-    Both are put through the same five tests: a 60 fps remote screen uploaded by damage rectangles;
-    keyboard grab on Wayland (system shortcuts inhibited) and its release by Right Ctrl; Orca
-    reading the tree and the tabs; smooth scrolling of a 10,000-node tree; Turkish and CJK input.
-    Slint is chosen only if it passes all five; otherwise Qt Quick stays, now with its numbers.
-    Either way the approved screens are drawn as they are. Until then the skills and agents stay
-    written for Qt Quick.
+    Measured against Slint in M0 (2026-12-22): Slint failed the screen-reader test (no tree
+    items, levels or expanded state through AccessKit on Linux), so Qt Quick stays
+    (ARCHITECTURE section 5).
   - **Every protocol embedded in our window**, no external clients.
   - **Process separation**: the main process holds the interface and the vault and parses nothing
     from a server; each session runs in its own worker process, confined with Landlock, seccomp
@@ -127,7 +122,8 @@ plan. M0 is filling in the parts of ARCHITECTURE marked "pending" with measureme
   - **RDP: IronRDP** (memory safe), its gaps (EGFX/H.264, RD Gateway, multi-monitor, audio,
     drive and smart card redirection) written by us and contributed upstream; not FreeRDP's C.
   - **VNC: our own RFB client in Rust** (RFC 6143): Raw, CopyRect, Tight, ZRLE, VeNCrypt, RA2.
-  - **Terminal**: `alacritty_terminal` or wezterm's `termwiz`, chosen in M0 by vttest and esctest.
+  - **Terminal**: `alacritty_terminal` (its `Term` and `vte` only), chosen in M0 by esctest, vttest,
+    throughput and hostile-input tests (2026-12-22, ARCHITECTURE section 4.4).
   - **Vault**: our own format with a written specification and test vectors; FIDO2 unlock later.
     No KeePass support (the owner, 2026-12-16).
   - **Tests**: containerised OpenSSH (several versions), Dropbear, xrdp, TigerVNC, x11vnc; hostile
@@ -180,5 +176,4 @@ plan. M0 is filling in the parts of ARCHITECTURE marked "pending" with measureme
 
 ## Open decisions (with the owner, 2026-12-16)
 
-- The interface toolkit: Qt Quick or Slint, settled by the M0 measurements above.
 - Packaging (Flatpak, .rpm, .deb).
