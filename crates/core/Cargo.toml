@@ -15,6 +15,12 @@ workspace = true
 # The resolver helper's launch description (`SessionManager::resolver_helper`); the broker
 # itself is driven by the core from M3 on.
 my-cm-broker = { path = "../broker" }
+# Vault and OpenBao: the server's address and its connect target, the checks the main process
+# makes again on what the vault-client helper returns (a sign-in's URL, a signed certificate),
+# and the types its answers become.
+my-cm-hashivault = { path = "../hashivault" }
+# The public keys of SSH signing requests and of a CA.
+my-cm-hostkeys = { path = "../hostkeys" }
 # The channel to each worker: handshake with a deadline, checked events, liveness and shutdown.
 my-cm-ipc = { path = "../ipc" }
 # The one rule for text shown on one line (`is_plain_line`), for what a worker writes in an
@@ -40,5 +46,7 @@ tokio = { workspace = true, features = ["rt", "net", "time", "sync", "macros"] }
 tracing.workspace = true
 
 [dev-dependencies]
+# The Secret Service live test makes itself non-dumpable, as the main process is.
+rustix = { workspace = true, features = ["std", "process"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt", "net", "time", "sync", "macros", "test-util"] }

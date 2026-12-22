@@ -14,9 +14,11 @@ rustix = { workspace = true, features = ["std", "event", "fs", "mm", "net"] }
 serde = { workspace = true, features = ["std", "derive"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["net", "rt", "time"] }
+zeroize = { workspace = true, features = ["alloc"] }
 
 [dev-dependencies]
 proptest = { workspace = true, features = ["std"] }
+tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }
 
 # Runs a real worker-side child process: the binary re-executes itself in a child role, which the

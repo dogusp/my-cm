@@ -1,0 +1,26 @@
+# A hand-written ssh_config for the import tests. Every name and address is reserved for
+# documentation (example.com, 192.0.2.0/24, 2001:db8::/32).
+
+Host bastion
+    HostName bastion.example.com
+    User alice
+    IdentityFile ~/.ssh/id_ed25519
+
+Host web-01 web-02
+    HostName %h.example.com
+    ProxyJump bastion
+
+Host db
+    HostName 192.0.2.10
+    Port 2222
+    User postgres
+    ProxyJump bastion,inner.example.com
+
+Host legacy
+    HostName 2001:db8::20
+    ProxyCommand nc -X 5 -x proxy.example.com:1080 %h %p
+    ForwardAgent yes
+    StrictHostKeyChecking no
+
+Host *.example.com
+    ServerAliveInterval 30

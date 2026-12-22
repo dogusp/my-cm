@@ -22,6 +22,11 @@
 //!   same executable, which makes the portal calls the main process cannot make itself (the
 //!   portal refuses a caller that is not dumpable), started again with a growing pause when it
 //!   ends, given up only when there is no session bus.
+//! - [`VaultClient`] makes requests to HashiCorp Vault and OpenBao servers (ARCHITECTURE 4.5),
+//!   each in a confined vault-client helper started for it, with sockets and listeners from the
+//!   broker and the token in a sealed one-shot `memfd`; it checks again what the helper returns.
+//!   [`VaultAccount`] keeps a server's token in the Secret Service ([`SecretServiceStore`]),
+//!   renews it while in use and revokes it at sign-out.
 //!
 //! Everything a worker sends is treated as hostile: the IPC endpoint checks each message, and a
 //! worker that breaks the protocol is killed at once.
@@ -32,6 +37,7 @@ mod isolation;
 mod locate;
 mod portal;
 mod session;
+mod vault;
 
 pub use error::{ConfigError, LocateError, StartError};
 pub use exit::WorkerExit;
@@ -41,4 +47,10 @@ pub use portal::{PortalHelper, PortalHelperConfig, PortalHelperError, PortalHelp
 pub use session::{
     EndCause, Session, SessionConfig, SessionEnded, SessionEvent, SessionId, SessionManager,
     Timeouts,
+};
+pub use vault::{
+    AccountEvent, OpenLinkFailed, RETRY_EVERY as VAULT_RENEWAL_RETRY, SecretServiceStore,
+    ServerTrust, TokenStatus, TokenStore, TokenStoreError, UrlOpener, VaultAccount,
+    VaultAccountError, VaultClient, VaultClientConfig, VaultClientError, VaultServer,
+    VaultTimeouts,
 };

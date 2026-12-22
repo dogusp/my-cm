@@ -1,0 +1,6 @@
+name,protocol,host,port,user,folder,domain,key_file,notes,jump
+bastion,ssh,bastion.example.com,,alice,Prod,,~/.ssh/id_ed25519,The way in,
+web-01,ssh,192.0.2.21,,alice,Prod/Web,,,,bastion
+"Desk, upstairs",rdp,desk.example.com,3390,alice,Office,EXAMPLE,,"Two lines:
+second",
+screen,vnc,[2001:db8::30],5901,,Office,,,,

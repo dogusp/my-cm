@@ -51,10 +51,10 @@ pub const MAX_BUFFER_BYTES: usize = 256 * 1024 * 1024;
 
 /// `TMPFS_MAGIC` from `linux/magic.h`: the file system type of `memfd` files that are not huge
 /// page backed (`shmem`).
-const TMPFS_MAGIC: u64 = 0x0102_1994;
+pub(crate) const TMPFS_MAGIC: u64 = 0x0102_1994;
 
 /// The seals a framebuffer must carry before the main process maps it.
-const REQUIRED_SEALS: SealFlags = SealFlags::SHRINK
+pub(crate) const REQUIRED_SEALS: SealFlags = SealFlags::SHRINK
     .union(SealFlags::GROW)
     .union(SealFlags::SEAL);
 

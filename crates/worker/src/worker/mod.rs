@@ -9,6 +9,7 @@ pub(crate) mod channel;
 pub(crate) mod panic;
 pub(crate) mod report;
 pub(crate) mod session;
+pub(crate) mod vault_client;
 
 use std::ffi::OsString;
 use std::os::fd::BorrowedFd;
@@ -29,6 +30,10 @@ pub(crate) trait Hooks {
     fn after_ready(&self, _endpoint: &WorkerEndpoint) {}
     /// On each liveness check, before the answer.
     fn on_ping(&self) {}
+    /// The vault-client helper: after the handshake, before confinement.
+    fn vault_after_handshake(&self, _endpoint: &vault_client::Endpoint) {}
+    /// The vault-client helper: after `Ready`, before the runtime starts.
+    fn vault_after_ready(&self, _endpoint: &vault_client::Endpoint) {}
 }
 
 /// Makes the process non-dumpable with no core dumps: the first thing a worker does, in every
@@ -93,6 +98,9 @@ pub(crate) fn run(hooks: &impl Hooks) -> ExitCode {
         // (`my_cm_platform::portal`), on the same descriptor.
         Role::Portal => my_cm_platform::portal::run_portal_helper(channel.into_fd()),
         Role::Session => ExitCode::from(session_worker(hooks, invocation, channel)),
+        // The vault-client helper: one request to a Vault or OpenBao server
+        // (`my_cm_ipc::vault`), confined as a session is.
+        Role::VaultClient => ExitCode::from(vault_client::run(hooks, invocation, channel)),
     }
 }
 

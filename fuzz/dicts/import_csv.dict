@@ -1,0 +1,13 @@
+# CSV columns and quoting for the import_csv target.
+"name,protocol,host,port,user,folder,domain,key_file,credential,notes,jump,password"
+"name"
+"host"
+"jump"
+"folder"
+"password"
+"ssh"
+"rdp"
+"vnc"
+"\"\""
+"\x0d\x0a"
+";"

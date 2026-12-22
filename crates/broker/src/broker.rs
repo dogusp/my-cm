@@ -130,36 +130,82 @@ impl Broker {
                 )
             }
         };
+        let literals: Vec<SocketAddr> = literal.into_iter().collect();
+        finish(
+            session,
+            target,
+            race(
+                &self.resolver,
+                &self.connector,
+                &self.config.timeouts,
+                target,
+                name,
+                &literals,
+            )
+            .await,
+        )
+    }
+
+    /// Opens a connection for `session` to exactly `addresses`, raced as resolved addresses are
+    /// (Happy Eyeballs, RFC 8305 sections 4 and 5) without any lookup: for a destination whose
+    /// addresses are fixed by a rule of its own, such as `localhost` in a Vault address, which
+    /// is `127.0.0.1` and `::1` and is never handed to the system resolver (RFC 6761 section
+    /// 6.3; `my_cm_hashivault::VaultAddress::connect_target`). `target` names the destination
+    /// in errors and logs; its host is not resolved. Every address is checked as a resolved one
+    /// is, and must carry `target`'s port.
+    ///
+    /// # Errors
+    ///
+    /// [`ConnectError::Unreachable`] when no address connects, or `addresses` is empty.
+    ///
+    /// # Panics
+    ///
+    /// As [`open`](Self::open).
+    pub async fn open_addresses(
+        &self,
+        session: SessionId,
+        target: &Target,
+        addresses: &[SocketAddr],
+    ) -> Result<Connection, ConnectError> {
         let result = race(
             &self.resolver,
             &self.connector,
             &self.config.timeouts,
             target,
-            name,
-            literal,
+            None,
+            addresses,
         )
         .await;
-        match result {
-            Ok(done) => {
-                tracing::debug!(
-                    %session,
-                    %target,
-                    peer = %done.peer,
-                    failed_attempts = done.failed.len(),
-                    elapsed_ms = done.elapsed.as_millis(),
-                    "connected"
-                );
-                Ok(Connection {
-                    socket: done.stream,
-                    failed_attempts: done.failed,
-                    elapsed: done.elapsed,
-                    resolved_after: done.resolved_after,
-                })
-            }
-            Err(error) => {
-                tracing::debug!(%session, %target, %error, "connect failed");
-                Err(error)
-            }
+        finish(session, target, result)
+    }
+}
+
+/// Logs a race's end and makes its connection.
+fn finish(
+    session: SessionId,
+    target: &Target,
+    result: Result<crate::eyeballs::Established<crate::socket::BrokeredSocket>, ConnectError>,
+) -> Result<Connection, ConnectError> {
+    match result {
+        Ok(done) => {
+            tracing::debug!(
+                %session,
+                %target,
+                peer = %done.peer,
+                failed_attempts = done.failed.len(),
+                elapsed_ms = done.elapsed.as_millis(),
+                "connected"
+            );
+            Ok(Connection {
+                socket: done.stream,
+                failed_attempts: done.failed,
+                elapsed: done.elapsed,
+                resolved_after: done.resolved_after,
+            })
+        }
+        Err(error) => {
+            tracing::debug!(%session, %target, %error, "connect failed");
+            Err(error)
         }
     }
 }

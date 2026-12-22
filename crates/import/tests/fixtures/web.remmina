@@ -1,0 +1,13 @@
+[remmina]
+name=Web
+group=Prod/Linux
+protocol=SSH
+server=web.example.com:2222
+username=alice
+ssh_auth=1
+ssh_privatekey=/home/alice/.ssh/id_ed25519
+ssh_passphrase=cTBDODboIvtBhSJ3Gce/vQ==
+ssh_tunnel_enabled=1
+ssh_tunnel_server=bastion.example.com
+ssh_tunnel_username=alice
+ssh_tunnel_auth=2

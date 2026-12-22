@@ -39,6 +39,38 @@ The workspace of `docs/ARCHITECTURE.md` section 8, building and tested in CI:
 **Done when** an empty my-cm window opens on KDE and GNOME (Wayland and X11), a test worker runs
 confined, and CI is green.
 
+## Where the work stopped (2026-12-22, pushed unchecked at the owner's request)
+
+The commit that carries this note holds work in progress, pushed as it stood without the
+pre-commit checks; CI may be red until it is finished:
+
+- **Vault-client helper** (crates/ipc `vault.rs`, `secret_fd.rs`, `wiped.rs`; broker `listen.rs`
+  and `open_addresses`; core `vault/`; platform `secret_service.rs`; worker `vault_client.rs`;
+  fuzz `ipc_vault_client`). Built and tested by its agent; the security review found no
+  blocker; its fixes were half done when stopped. Still to do, all of them:
+  1. (medium) a 403 from revoke-self or renew-self is not proof the token is dead: ask
+     lookup-self; revoke then reports NotRevoked, renew keeps the token and reports "renewal not
+     permitted" (`core/src/vault/account.rs` `refused()`, `sign_out`, `renew`, `resume`), and
+     ARCHITECTURE 4.5 says so;
+  2. the Secret Service `dh-ietf1024-sha256-aes128-cbc-pkcs7` session, `plain` only on
+     NotSupported (`platform/src/secret_service.rs`), and ARCHITECTURE 6's "can read the
+     keyring anyway" corrected;
+  3. no keyring prompt from background renewal; 4. a renewal ttl of 0 means Expired, and a
+     floor between renewals; 5. `http://localhost` and `::1` in 10.5, a warning on the sign-in
+     screen; 6. a new sign-in aborts the old renewal before storing; 7. sign-out state set only
+     once the outcome is known, both failures reported; 8. an unconsumed sender `SecretFd`
+     zero-filled on drop; 9–10. residual risks in 10.5;
+  then check KWallet's ksecretd (and KeePassXC) from a non-dumpable process on a private bus
+  only. Known now: `cargo fmt` differs in `core/tests/secret_service_live.rs`; one workspace
+  clippy run failed on `broker/tests/connect.rs` (`open_addresses` not found) while the crate
+  alone passed, cause not found yet.
+- **Imports** (`crates/import`, `docs/import-csv.md`, fuzz `import_*`): finished by its agent
+  (tests, clippy, 60 s fuzz per format); its one full security review was stopped and is to be
+  run again, then fixes, a fix-look, and the import helper role and screen.
+- **Next after those**: names once per folder and the SSH host-key fields in crates/model; the
+  editor and local state in the app; drawings for the import screen, the approval card's
+  states and the connect-time questions, the sign-in and credential-picker screens.
+
 ## M2: connections, vault, imports (core crates started 2026-12-22, in parallel with M1)
 
 - Sources: the default folder, adding and moving sources, TOML format with `format = 1`, atomic
@@ -126,14 +158,37 @@ confined, and CI is green.
     fake-server tests, the `hashivault_answers` fuzz target, and live tests
     (`tools/hashivault-live.py`) against Vault 2.2.3, OpenBao 2.7.4, a TLS Vault, Dex and
     glauth.
-  - [ ] The `vault-client` role of `my-cm-worker` and its IPC messages (ARCHITECTURE 4.5, "Still
-    to build for the helper"), the broker's loopback listener for the OIDC callback, the core's
-    renewal timer and sign-out, and the token in the Secret Service through the platform crate.
+  - [x] The `vault-client` role of `my-cm-worker` and its IPC messages (2026-12-22, ARCHITECTURE
+    4.5, "The vault-client helper"), the broker's fixed-address connect and loopback listener
+    for the OIDC callback, the core's `VaultClient` (requests, the OIDC flow through the portal
+    helper, the certificate checked again) and `VaultAccount` (renewal timer, sign-out with
+    revoke), and the token in the Secret Service through the platform crate's own client.
+    Fake-server, hostile-helper and confinement tests, the `ipc_vault_client` fuzz target, and
+    the live tests through the real helper.
   - [ ] The sign-in and credential-picker screens.
   - Not supported yet, each an error that says so: Vault's login MFA, the `cert` auth method,
     KV version 1, OpenBao's `direct` and `device` OIDC callback modes.
 - Imports: `~/.ssh/config`, `.rdp`, Remmina, mRemoteNG, Remote Desktop Manager, CSV, in the
   import helper, fuzzed.
+  - [x] The readers (`crates/import`, 2026-12-22, ARCHITECTURE 3.3, `docs/import-csv.md`): all
+    six formats on bytes only, bounded, XML without document types; credentials found come
+    apart as wiping secrets for the vault, referenced by name; names once per folder with
+    " (2)"; jump hosts kept or the connection skipped with its reason; a typed report of what
+    was taken, skipped and not carried. Unit, property and fixture tests, one fuzz target per
+    format (`import_*`).
+  - [ ] The import helper (ARCHITECTURE 3.3 "The import helper"): the `import` role of
+    `my-cm-worker`, its messages in `crates/ipc` with the files and secrets in sealed `memfd`s
+    (fd passing on helper channels), `Import::check` on the answer in the main process, and the
+    hostile-helper and confinement tests.
+  - [ ] The import screen (to be drawn and approved): pick files, the report, which secrets to
+    keep and under which names, where the import goes.
+  - [ ] `crates/ssh-config` gaps found by the import: it does not give `ForwardAgent`,
+    `ForwardX11` or forwardings in a form the import can carry (they are listed "not yet"), nor
+    the `Host` patterns it passed over (the import cannot list them as "a pattern, not a
+    host").
+  - [ ] Move the name comparison (`crates/import/src/names.rs`) to `crates/model` with the
+    rename, move and copy rule above, and bring the model's character tables to the same
+    Unicode version (18.0).
 - SSH host-key settings as connection fields (decided 2026-12-22, from the `ssh_config` reader
   work): `HostKeyAlias`, `UserKnownHostsFile`, `GlobalKnownHostsFile` and `RevokedHostKeys`
   become fields of an SSH connection and of each jump hop, covered by the Powers digest, instead
@@ -293,8 +348,8 @@ Findings that are neither credential, security, data-loss nor crash problems wai
   source"): find the connections that use an item as their jump host, so Move to can list them
   before a move to another source (Copy here the default); mark a connection whose jump host is
   not found ("no jump host" in the tree, DESIGN `tree-marks.png`; the sentence in the editor)
-  whatever removed it, and stop its
-  connecting at that step, never skipping the jump or taking another connection of that name.
+  whatever removed it, and stop its connecting at that step, never skipping the jump or taking
+  another connection of that name.
 - [ ] The credential-to-host binding (ARCHITECTURE 10.3) also covers the RDP gateway host, which
   receives the connection's credential by default.
 - `crates/vault`: after a recovery from the backup, when the damaged vault file had a keyring

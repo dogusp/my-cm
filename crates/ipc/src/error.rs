@@ -210,6 +210,21 @@ pub enum FdRejection {
         /// The size of the file.
         actual: u64,
     },
+    /// A secret's file is larger than its message allows.
+    #[error("secret file is {actual} bytes, at most {max} allowed")]
+    TooLarge {
+        /// The most the receiver takes.
+        max: u64,
+        /// The size of the file.
+        actual: u64,
+    },
+    /// A listening socket was expected and this one is not listening.
+    #[error("socket is not listening")]
+    NotListening,
+    /// A listening socket was expected on this computer's loopback address and this one is
+    /// bound elsewhere.
+    #[error("socket is not bound to the loopback address")]
+    NotLoopback,
 }
 
 /// Why a buffer geometry was refused.

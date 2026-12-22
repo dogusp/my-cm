@@ -1,0 +1,12 @@
+[remmina]
+name=Desk
+group=Office
+protocol=RDP
+server=desk.example.com
+username=alice
+domain=EXAMPLE
+password=0wQnzxSoERB7UH0RwPbm2Q==
+resolution_mode=2
+sound=local
+shareprinter=1
+precommand=/usr/bin/true

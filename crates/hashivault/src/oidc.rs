@@ -175,6 +175,12 @@ impl RedirectUri {
         self.port
     }
 
+    /// The host, which says which loopback addresses the callback listeners need.
+    #[must_use]
+    pub fn host(&self) -> CallbackHost {
+        self.host
+    }
+
     fn host_header(&self) -> String {
         let host = match self.host {
             CallbackHost::Localhost => "localhost",
@@ -367,8 +373,15 @@ fn new_client_nonce() -> Result<SecretText, Error> {
     Ok(SecretText::copy_from(&text))
 }
 
-/// Checks the authorisation URL and returns its `state`.
-pub(crate) fn check_auth_url(url: &str, redirect: &RedirectUri) -> Result<String, OidcError> {
+/// Checks an authorisation URL as [`Client::oidc_begin`] does, and returns its `state`: `https`
+/// (or `http` to this computer), at most [`MAX_AUTH_URL`] bytes of visible ASCII, no user
+/// information, exactly one non-empty `state` and one `redirect_uri`, and that redirect URI is
+/// `redirect`. For a process that is asked by another to open a sign-in's URL (in my-cm, the
+/// main process by the vault-client helper) and checks it first.
+///
+/// # Errors
+/// [`OidcError::BadAuthUrl`].
+pub fn check_auth_url(url: &str, redirect: &RedirectUri) -> Result<String, OidcError> {
     if url.len() > MAX_AUTH_URL || !url.bytes().all(|b| (0x21..=0x7e).contains(&b)) {
         return Err(OidcError::BadAuthUrl);
     }
@@ -760,6 +773,7 @@ mod tests {
             "http://127.0.0.1:9000/oidc/callback"
         );
         assert!(RedirectUri::new(CallbackHost::Localhost, 0).is_err());
+        assert_eq!(redirect().host(), CallbackHost::Localhost);
     }
 
     #[test]

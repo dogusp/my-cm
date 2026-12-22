@@ -16,15 +16,19 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4.13"
 my-cm-broker = { path = "../crates/broker", features = ["fuzzing"] }
+my-cm-hashivault = { path = "../crates/hashivault", features = ["fuzzing"] }
 my-cm-hostkeys = { path = "../crates/hostkeys" }
+my-cm-import = { path = "../crates/import" }
 my-cm-ipc = { path = "../crates/ipc" }
+my-cm-platform = { path = "../crates/platform", features = ["fuzzing"] }
+my-cm-sources = { path = "../crates/sources" }
 my-cm-ssh-config = { path = "../crates/ssh-config", features = ["fuzzing"] }
 my-cm-terminal = { path = "../crates/terminal" }
 my-cm-terminal-wire = { path = "../crates/terminal-wire" }
 my-cm-vault = { path = "../crates/vault", features = ["fuzzing"] }
-my-cm-hashivault = { path = "../crates/hashivault", features = ["fuzzing"] }
-my-cm-platform = { path = "../crates/platform", features = ["fuzzing"] }
-my-cm-sources = { path = "../crates/sources" }
+# Passes a made-up password to the mRemoteNG reader (`import_mremoteng`); the version the
+# workspace uses.
+secrecy = { version = "0.10.3", default-features = false }
 # Decodes terminal messages from the fuzz input in the wire encoding (`terminal_output_apply`);
 # the version the workspace uses.
 postcard = { version = "1.2.0", default-features = false }
@@ -49,6 +53,13 @@ bench = false
 [[bin]]
 name = "source_file"
 path = "fuzz_targets/source_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "vault_open"
+path = "fuzz_targets/vault_open.rs"
 test = false
 doc = false
 bench = false
@@ -82,6 +93,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "terminal_feed"
+path = "fuzz_targets/terminal_feed.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "ssh_cert_fields"
 path = "fuzz_targets/ssh_cert_fields.rs"
 test = false
@@ -96,15 +114,8 @@ doc = false
 bench = false
 
 [[bin]]
-name = "vault_open"
-path = "fuzz_targets/vault_open.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "terminal_feed"
-path = "fuzz_targets/terminal_feed.rs"
+name = "ssh_config_parse"
+path = "fuzz_targets/ssh_config_parse.rs"
 test = false
 doc = false
 bench = false
@@ -112,13 +123,6 @@ bench = false
 [[bin]]
 name = "terminal_output_apply"
 path = "fuzz_targets/terminal_output_apply.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "ssh_config_parse"
-path = "fuzz_targets/ssh_config_parse.rs"
 test = false
 doc = false
 bench = false
@@ -133,6 +137,55 @@ bench = false
 [[bin]]
 name = "hashivault_answers"
 path = "fuzz_targets/hashivault_answers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ipc_vault_client"
+path = "fuzz_targets/ipc_vault_client.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "import_ssh_config"
+path = "fuzz_targets/import_ssh_config.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "import_rdp"
+path = "fuzz_targets/import_rdp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "import_remmina"
+path = "fuzz_targets/import_remmina.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "import_mremoteng"
+path = "fuzz_targets/import_mremoteng.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "import_rdm"
+path = "fuzz_targets/import_rdm.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "import_csv"
+path = "fuzz_targets/import_csv.rs"
 test = false
 doc = false
 bench = false

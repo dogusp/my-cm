@@ -14,7 +14,7 @@
 use std::fmt::Write as _;
 use std::os::fd::{BorrowedFd, RawFd};
 use std::panic::PanicHookInfo;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 
 use my_cm_worker::exit_code;
 use rustix::net::SendFlags;
@@ -26,9 +26,16 @@ static CHANNEL: AtomicI32 = AtomicI32::new(-1);
 /// so its length is a varint of at most two bytes.
 const DETAIL_CAPACITY: usize = 256;
 
-/// `FromWorker::Fatal`'s variant index, then `FatalKind::Internal`'s: the message's first bytes
-/// in `postcard` (variant indices are varints, here single bytes).
-const FATAL_INTERNAL_PREFIX: [u8; 2] = [3, 2];
+/// `FromWorker::Fatal`'s variant index: the message's first byte in `postcard` (variant indices
+/// are varints, here single bytes).
+pub(crate) const SESSION_FATAL: u8 = 3;
+/// `FromVaultClient::Fatal`'s variant index, for the vault-client helper's channel.
+pub(crate) const VAULT_CLIENT_FATAL: u8 = 1;
+/// `FatalKind::Internal`'s variant index: the message's second byte.
+const INTERNAL: u8 = 2;
+
+/// The variant index of the `Fatal` message of the protocol on the channel.
+static FATAL_VARIANT: AtomicU8 = AtomicU8::new(SESSION_FATAL);
 
 /// Installs the hook. First thing in `main`, after the dump settings.
 pub(crate) fn install() {
@@ -38,6 +45,13 @@ pub(crate) fn install() {
 /// Lets the hook report on `fd`, the channel, after the handshake.
 pub(crate) fn report_to(fd: RawFd) {
     CHANNEL.store(fd, Ordering::SeqCst);
+}
+
+/// Sets which protocol's `Fatal` message the hook sends (its variant index, [`SESSION_FATAL`] by
+/// default), before [`report_to`]: a role speaking another message pair on its channel
+/// (the vault-client helper) reports in its own protocol.
+pub(crate) fn fatal_variant(variant: u8) {
+    FATAL_VARIANT.store(variant, Ordering::SeqCst);
 }
 
 /// Stops reporting, before the channel closes.
@@ -123,9 +137,15 @@ impl FatalMessage {
     }
 }
 
-/// Encodes `FromWorker::Fatal { report: FatalReport { kind: Internal, detail } }` as `postcard`
-/// does, without allocating and without an index that could panic.
+/// Encodes `FromWorker::Fatal { report: FatalReport { kind: Internal, detail } }` (or the same
+/// message of the protocol [`fatal_variant`] names) as `postcard` does, without allocating and
+/// without an index that could panic.
 pub(crate) fn encode_fatal(detail: &StackText) -> FatalMessage {
+    encode_fatal_as(FATAL_VARIANT.load(Ordering::SeqCst), detail)
+}
+
+/// [`encode_fatal`] for the `Fatal` variant `variant`.
+fn encode_fatal_as(variant: u8, detail: &StackText) -> FatalMessage {
     let detail = detail.as_bytes();
     // The detail's length as a varint (7 bits a byte, low first). It is at most
     // DETAIL_CAPACITY, below 16,384, so two bytes always hold it.
@@ -141,7 +161,8 @@ pub(crate) fn encode_fatal(detail: &StackText) -> FatalMessage {
         bytes: [0; MESSAGE_CAPACITY],
         len: 0,
     };
-    let source = FATAL_INTERNAL_PREFIX
+    let prefix = [variant, INTERNAL];
+    let source = prefix
         .iter()
         .chain(length.iter().take(length_len))
         .chain(detail);
@@ -181,7 +202,8 @@ fn hook(info: &PanicHookInfo<'_>) {
 
 #[cfg(test)]
 mod tests {
-    use my_cm_ipc::{BoundedString, FatalKind, FatalReport, FromWorker};
+    use my_cm_ipc::vault::FromVaultClient;
+    use my_cm_ipc::{BoundedString, FatalKind, FatalReport, FromWorker, HelperMessage as _};
 
     use super::*;
 
@@ -250,6 +272,20 @@ mod tests {
             };
             assert_eq!(encoded.as_bytes(), &message.encode().expect("encodes")[..]);
             assert_eq!(FromWorker::decode(encoded.as_bytes()).ok(), Some(message));
+
+            // The vault-client helper's protocol.
+            let encoded = encode_fatal_as(VAULT_CLIENT_FATAL, &text);
+            let message = FromVaultClient::Fatal {
+                report: FatalReport {
+                    kind: FatalKind::Internal,
+                    detail: BoundedString::new(detail).expect("within the limit"),
+                },
+            };
+            assert_eq!(encoded.as_bytes(), &message.encode().expect("encodes")[..]);
+            assert_eq!(
+                FromVaultClient::decode(encoded.as_bytes()).ok(),
+                Some(message)
+            );
         }
     }
 }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mrng:Connections xmlns:mrng="http://mremoteng.org" Name="Connections" Export="false" EncryptionEngine="AES" BlockCipherMode="GCM" KdfIterations="1000" FullFileEncryption="false" Protected="ERERERERERERERERERERERISEhISEhISEhISEhISEhJqucn9N22YW6bO+IfHmfp6j+huim5EL2HrC0RfnukDZ+m4" ConfVersion="2.9">
+    <Node Name="Office" Type="Container" Expanded="True" Descr="Machines in the office" Username="alice" Domain="EXAMPLE" Password="IiIiIiIiIiIiIiIiIiIiIiMjIyMjIyMjIyMjIyMjIyOLskU+RT4AC0QBBg8t7VrPQ9S9dHLxyDoW7JDckZkVs+/gwhFX" Hostname="" Protocol="RDP" Port="3389">
+        <Node Name="Desk" Type="Connection" Descr="" Hostname="desk.example.com" Protocol="RDP" Port="3389" Resolution="FitToWindow" RedirectSound="BringToThisComputer" RedirectClipboard="True" RedirectPrinters="True" RedirectDiskDrives="None" InheritUsername="True" InheritPassword="True" InheritDomain="True" RDGatewayUsageMethod="Never" />
+        <Node Name="Jump" Type="Connection" Hostname="bastion.example.com" Protocol="SSH2" Port="22" InheritUsername="True" InheritPassword="True" PuttySession="Default Settings" />
+        <Node Name="Web" Type="Connection" Hostname="192.0.2.21" Protocol="SSH2" Port="2222" Username="alice" SSHTunnelConnectionName="Jump" />
+    </Node>
+    <Node Name="Screen" Type="Connection" Hostname="192.0.2.30" Protocol="VNC" Port="5901" Password="MzMzMzMzMzMzMzMzMzMzMzQ0NDQ0NDQ0NDQ0NDQ0NDSAjxeRDN4MQVEz2/NulSXALOR2clHymLU=" VNCViewOnly="True" VNCSmartSizeMode="SmartSAspect" />
+    <Node Name="Old" Type="Connection" Hostname="192.0.2.40" Protocol="Telnet" Port="23" />
+</mrng:Connections>

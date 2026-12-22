@@ -15,6 +15,9 @@
 //!   ([`portal::run_portal_helper`]) and the main process's ([`portal::PortalClient`]): file
 //!   choosers, notifications, opening links and the appearance.
 //!
+//! - [`secret_service`]: the freedesktop Secret Service (GNOME Keyring, KWallet, KeePassXC),
+//!   where a Vault or OpenBao token is kept between runs.
+//!
 //! Text from other programs (links, tokens, error messages) is bounded while it is decoded and
 //! reaches the application only checked or escaped.
 //!
@@ -90,6 +93,7 @@ mod bus;
 pub mod instance;
 mod peer;
 pub mod portal;
+pub mod secret_service;
 mod text;
 mod wire;
 

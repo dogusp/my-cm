@@ -250,7 +250,8 @@ Short-lived confined processes with the same sandbox, for the other untrusted pa
 
 - **import**: reads `~/.ssh/config`, `.rdp` files, Remmina, mRemoteNG and Remote Desktop Manager
   exports, CSV (file fds from the file chooser portal), returns validated connection records;
-  secrets found in them go straight to the vault through the main process;
+  secrets found in them go straight to the vault through the main process (section 3.3: the
+  library, its bounds, the handling of secrets and the planned messages);
 - **resolver** (2026-12-22): turns a host name into addresses with the system resolver
   (`getaddrinfo`), so DNS replies and the NSS modules of `nsswitch.conf` are parsed and loaded
   outside the main process; glibc's resolver has had exploitable bugs (CVE-2015-7547). It needs
@@ -275,9 +276,10 @@ Short-lived confined processes with the same sandbox, for the other untrusted pa
   then fails and says so;
 - **vault-client**: talks to HashiCorp Vault / OpenBao over HTTPS (socket from the broker, TLS
   in the helper), parses its JSON. It receives the Vault token for one request through a one-shot
-  fd and returns the one secret or certificate asked for; it keeps nothing between requests. Its
-  library is `crates/hashivault` (section 4.5); the role and messages it still needs are listed
-  there.
+  fd and returns the one secret or certificate asked for; it keeps nothing between requests and
+  is started for each one. No file opens in it (every `open` answers `EACCES`), it makes no
+  socket of its own, and only accepts on the OIDC listeners the broker hands it. Its library is
+  `crates/hashivault`; the role, its messages and the main process's checks are in section 4.5.
 
 ### 2.4 Inter-process messages
 
@@ -424,6 +426,83 @@ with test vectors in M2; the decisions:
 - **Lock**: by hand, after an idle time (15 minutes by default), and when the screen locks
   (`org.freedesktop.ScreenSaver`/logind `Lock` signal); locking drops the vault key and every
   decrypted secret; open sessions continue.
+
+### 3.3 Imports (`crates/import`, 2026-12-22)
+
+Other managers' files become folders and connections of a source. Every imported file is
+untrusted (10.2): it may be written to crash, stall or fool the reader, and its text may try to
+look like something else. The readers in `crates/import` work only on bytes they are handed:
+they open no file, reach no network, log nothing and run nothing.
+
+| Format | Read | Not read (the import says so) |
+| --- | --- | --- |
+| `~/.ssh/config` | every concrete `Host` name, resolved by `crates/ssh-config` as `ssh` would: `HostName`, `Port`, `User` (empty when it is the local user), the first `IdentityFile` by path (home written `~/`), `ProxyJump` and `ProxyCommand` | patterns; the keywords `crates/ssh-config` reads but does not carry (`NOT_CARRIED`: agent and X11 forwarding, forwardings, algorithms…); the host-key settings (`HostKeyAlias`, known-hosts files, `RevokedHostKeys`: ROADMAP M2); unevaluated `Match` criteria, which are listed |
+| `.rdp` (one connection per file, named after it) | UTF-16LE with its byte order mark, or UTF-8; `full address`, `alternate full address`, `server port`, `username`, `domain`, the gateway (`gatewayusagemethod` 1, or 2 always used), the screen, `use multimon`, clipboard, sound, printers, smart cards, drives as a chosen folder | `password 51` (DPAPI, one Windows account), commands and RemoteApp, the redirections my-cm lacks, unknown settings (each listed), display and performance settings (one note); a signature is not checked |
+| Remmina `.remmina` (one connection per file) and `remmina.pref` | SSH, SFTP (as SSH), RDP, VNC; `group` as folders; SSH sign-in (password, identity file with passphrase, agent); the SSH tunnel as a jump host shared by the profiles that use it; RDP and VNC settings; passwords (3DES-CBC under `remmina.pref`'s `secret`) | SPICE, X2Go, web, commands, local sockets (`unix://`); passwords kept in the desktop keyring (`.`) |
+| mRemoteNG `confCons.xml`, format 2.6 to 2.9 (mRemoteNG 1.75 and later) | folders, RDP, VNC and SSH-2 connections, inheritance, `SSHTunnelConnectionName` as the jump host; passwords (AES-256-GCM, PBKDF2-HMAC-SHA1) under mRemoteNG's built-in password or the user's; full-file encryption with the user's password | Telnet, rlogin, raw, SSH-1, web, PowerShell and the other protocols; passwords under a Windows (DPAPI) key, Twofish, Serpent, CCM, EAX, or the encryption of files older than 2.6 (the connections are imported without them) |
+| Remote Desktop Manager `.rdm` (XML) and its JSON form | `RDPConfigured`, `SSHShell` and `VNC` entries, `Group` folders and paths, `Url`/`Host`, user, domain, description, a password in clear text, `CredentialConnectionID` to a `Credential` entry; `Terminal/Host`, `Terminal/HostPort`, `VNC/Host`, `VNC/Port` and `RDP/UserName` from exported files (Devolutions publishes no schema) | `SafePassword` (encrypted by a scheme Devolutions does not document), files encrypted with a master key (refused with a hint to export without one), other entry types; unknown fields listed |
+| CSV (`docs/import-csv.md`) | a header row naming `host` and any of `name`, `protocol`, `port`, `user`, `folder`, `domain`, `key_file`, `credential`, `notes`, `jump`, `password`; RFC 4180 quoting; comma, or semicolon or tab | other columns (listed) |
+
+- **Credentials** found in a file (mRemoteNG, Remmina and RDM passwords, Remmina key
+  passphrases, a CSV `password` column) are never part of a connection and never written to a
+  source. Each comes apart as a found secret (`FoundSecret`: kind, value in a wiping
+  `SecretString` that prints `[REDACTED]`, a suggested credential name), listed once however
+  many connections use it (the same password for the same user is one credential), with the
+  connections that use it and for what (sign-in, gateway, key passphrase). The import screen
+  offers to keep each in the user's vault under a credential name; once kept, the import writes
+  that name into the connections (`Import::assign_credential`), which then reference it as any
+  connection does (3.1). A key passphrase goes into a `key_passphrase` entry with its key file's
+  path and is found by it; the connection keeps signing in with the key file. A secret the user
+  does not keep is dropped with the import. A password the reader cannot open (no key, a wrong
+  key, a Windows-only key, an unsupported cipher, past the work bound below) leaves its
+  connection without it, with a note saying why; a file encrypted as a whole fails with a typed
+  error asking for its password. Every buffer that held a secret or the file's text of one is
+  wiped (`zeroize`); the caller wipes the input bytes it handed over.
+- **Bounds** (`crates/import/src/limits.rs`): 16 MiB per file, 10,000 files and 64 MiB per
+  import; 100,000 items and 32 folder levels (a source's limits); XML 48 levels deep,
+  1,000,000 elements, 1,024 attributes per element; 64 KiB per value; 4,096 keys per `.rdp` or
+  Remmina file; JSON nesting by `serde_json`'s limit of 128; mRemoteNG's key derivation 1,000 to
+  50,000 rounds per value (its own range) and 2^25 rounds per import in all, after which the
+  remaining passwords are reported, not opened. XML is read by `quick-xml` with any document
+  type declaration refused, so no entity can be declared, expanded or fetched; only XML's five
+  entities and character references are read. Control, direction and invisible characters are
+  data: a value that becomes a model field is checked by its type (names and notes have them
+  replaced with U+FFFD and say so; a host, user or path with them is refused), and whatever a
+  report quotes from a file is a `Label`, sanitised and cut at 128 characters. Errors quote no
+  file content, only positions.
+- **What a connection becomes**: fresh ids (a file's own ids are never reused); a host the
+  model refuses skips the connection with the reason; a refused user, domain or path is left
+  out with a note and asked for when connecting; a port that is the protocol's default is no
+  port. A jump host is never dropped: a connection whose jump host (an `ssh_config` hop, a
+  Remmina tunnel, an mRemoteNG tunnel name, a CSV `jump`) cannot be imported is skipped with
+  the reason, and a chain one connection per hop cannot say (an `ssh_config` hop reached in two
+  ways) is not guessed at. A `ProxyCommand` is imported switched off (10.3).
+- **Names** follow DESIGN "Names": unique per folder under Unicode's canonical caseless match
+  (`NFD(fold(NFD(x)))`, full case folding without the Turkic mappings), written in NFC; a name
+  taken in the import gets " (2)", " (3)"…, and `Import::place_into` does the same against the
+  folder the import goes into. `Import::skip_present` leaves out connections my-cm has (same
+  protocol, host, port and user) and points jump hosts at them. The comparison lives in
+  `crates/import/src/names.rs` with its folding table generated from `CaseFolding.txt` at the
+  Unicode version of `unicode-normalization` (18.0, checked by a test); it moves to
+  `crates/model` when rename, move and copy follow the rule (ROADMAP M2), and the model's own
+  character tables (Unicode 16) move to the same version then.
+- **The import helper** (2.3) runs these readers. Planned messages, in `crates/ipc` beside the
+  vault-client role (`ImportRequest`, `ImportAnswer`):
+  - main → helper: one request naming the format, the files' names and, for `ssh_config`, the
+    local context (user, uid, home, host name) the import is read with; the files' bytes, and
+    the mRemoteNG password or `remmina.pref` when given, arrive as sealed `memfd`s passed with the
+    request (bulk data and secrets are never in a message, 2.4). The user's own `~/.ssh/config`
+    is read by the main process with `crates/ssh-config` and imported there, since it reads
+    files that the helper cannot.
+  - helper → main: the folders, the connections (by index into the folders, with their notes
+    and credential uses), the skipped items and the file notes, in as many bounded messages as
+    needed, then a done message with the counts; the found secrets' values in one sealed `memfd`
+    (length-prefixed, wiped by the main process after reading), never in a message.
+  - The main process decodes every record through the model's types again, rebuilds the
+    `Import`, and takes it only if `Import::check` holds (indices, connection checks, jump
+    chains, names once per folder, ids, bounds); then the user picks what to import.
+  The helper needs no network and no files: Landlock with no file access, seccomp, and it ends
+  when it has answered.
 
 ### 3.4 Local state (`crates/state`, 2026-12-22)
 
@@ -969,23 +1048,80 @@ a lookup. Live-tested against HashiCorp Vault 2.2.3 and OpenBao 2.7.4.
 - **Not here**: KV version 1, response wrapping, Vault's login MFA, the `cert` auth method,
   OpenBao's `direct` and `device` OIDC modes.
 
-**Still to build for the helper** (in `crates/worker`, `crates/ipc` and `crates/core`, which
-this crate does not touch): a `vault-client` role of `my-cm-worker`, confined with seccomp, no
-namespaces it does not need and Landlock allowing no files (the system CA store is read before
-confinement), started per request; IPC messages main → helper: the request (server address,
-namespace, the operation and its names: mount, path, version, role, principals, TTL,
-extensions, OIDC role and redirect port), a connected socket from the broker (`SCM_RIGHTS`, as
-`send_socket`) to exactly `VaultAddress::connect_target` (the broker must never be handed
-`localhost` to resolve: for an `http://localhost` address that lookup could reach DNS and send
-the token in clear), the token through a one-shot sealed `memfd` (as passwords, 2.5), and for
-OIDC the loopback listening sockets from the broker (`127.0.0.1`, and `::1` for `localhost`
-as above); helper → main: the answer (KV fields as wiped
-bytes through a one-shot `memfd`, never in a message; a listing; a certificate's wire bytes
-and fields; a sign-in's token through a `memfd` and its lease), an "open this URL in the
-browser" request that the main process passes to the portal helper only for an
-`https`/loopback-`http` URL of the sign-in it started, a second-socket request for the OIDC
-completion, and typed errors carrying only the library's error kinds and escaped server
-messages. Every one of them bounded and fuzzed like the session messages.
+**The vault-client helper** (2026-12-22; `crates/worker`, `crates/ipc`, `crates/broker`,
+`crates/core`, `crates/platform`). Every request to a Vault or OpenBao server runs in a
+`vault-client` role of `my-cm-worker` started for that one request, so the main process parses
+nothing the server sent:
+
+- **The role** (`crates/worker/src/worker/vault_client.rs`): the handshake, then the system's CA
+  store read from its fixed paths (the only files it ever reads; a failure is reported only to a
+  request that needs that store), then confinement: seccomp with no `socket`, `connect`, `bind`
+  or `listen` (`accept4` for the OIDC listeners it is handed), Landlock with no folder at all, so
+  every `open` answers `EACCES`, the namespace walls (it needs no file and no network of its own:
+  every socket comes from the broker), non-dumpable, no core dumps; reduced isolation only when
+  the user allowed it for sessions. Then `Ready` with the facts, one request, its answer, exit. A
+  channel that closes ends it at once, whatever it was doing, and a panic is reported as `Fatal`.
+- **The messages** (`my_cm_ipc::vault`, protocol version 1, each bounded and checked while it
+  is decoded): main → helper `Request` (address, namespace, trust, the two timeouts, the
+  operation and its names) with its descriptors in a fixed order (`VaultRequest::fd_layout`):
+  the broker's connected socket, the OIDC listeners, the token or password in a sealed one-shot
+  `memfd` (`SecretFd`: `F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL`, read once into wiped memory
+  and zero-filled behind the reader), the chosen CA file in another; `Socket` with the second
+  connection of an OIDC sign-in. Helper → main: `Ready`, `Fatal`, `OpenUrl`, `NeedSocket`,
+  `Failed` (the library's error kinds, server messages escaped and cut) and `Done` with the
+  answer in a sealed `memfd` of at most 8 MiB: KV fields as wiped text, a listing, metadata, a
+  certificate's wire bytes and fields, a CA key, a sign-in's token and lease, a token's lease,
+  a renewal. A message's descriptor count is part of its type; a packet with another count is
+  refused. The token, a password and a secret's fields never travel in a message.
+- **The broker** connects to exactly `VaultAddress::connect_target`: an IP literal, or for
+  `localhost` both loopback addresses, raced without the resolver (`Broker::open_addresses`), so
+  an `http://localhost` token never goes to DNS; any other name through the resolver helper (it
+  is always `https`). For OIDC it opens the redirect URI's listeners (`listen_loopback`:
+  `127.0.0.1`, and `::1` with `IPV6_V6ONLY` for `localhost`, left out only when the computer has
+  no IPv6 loopback); a port another program holds stops the sign-in before any helper starts.
+- **The main process** (`my_cm_core::VaultClient`): the isolation probe, the connection and
+  listeners, the helper started with no environment and the channel on descriptor 3, its report
+  read into an `Isolation` and the kernel's view checked (seccomp, `no_new_privs`, no tracer) as
+  for a session worker; then the request, after which its copies of the descriptors are closed.
+  During an OIDC sign-in, and only then, the helper may ask once to open a page: the URL must
+  pass `check_auth_url` for **this** sign-in's redirect URI and be a `WebLink` (`https`, or
+  `http` to this computer), then it goes to the portal helper (`UrlOpener` for
+  `PortalHelper`); and once, after that, for the second connection, made exactly as the first.
+  The answer is read from its `memfd` into wiped memory, decoded with bounds, checked to answer
+  this operation, and every text in it made plain; names that become the same after that are
+  refused. A signed certificate is decoded and checked again here (`UserCertificate::from_wire`
+  and `check`: signature, key, principals, validity, extensions, the expected CA), and its
+  fields must equal the helper's. Anything else from the helper (garbage, a second `Ready`, an
+  answer to another operation, an unsealed or oversized `memfd`, a page or connection out of
+  turn) is a protocol break: the helper is killed. Every request has a deadline (its two server
+  timeouts, the OIDC wait, and 10 s); a helper still there then is killed, one that answered is
+  given 2 s to exit, and dropping the request kills and collects it.
+- **The account** (`my_cm_core::VaultAccount`): the token lives only in the Secret Service
+  (`SecretServiceStore`, through the platform crate's own client, section 6), one item per
+  server address and namespace; it is read from there at each use and dropped, wiped, right
+  after. While the account exists and is signed in, a timer renews the token at two thirds of
+  its time to live, asking for the first lease again; Vault giving less is reported as capped,
+  a failed renewal is tried again (at most every 30 s, at least every second) until the token
+  expires, and a token Vault refuses (403) has been revoked elsewhere and is forgotten. At start
+  a kept token is taken up only if Vault still takes it. Sign-out stops the timer, revokes the
+  token, and forgets it here also when the server cannot be reached (the error says the token
+  stays valid there until it expires).
+- **Tests**: unit and property tests of every message (round trips, the descriptor layout,
+  arbitrary bytes, every bound) and the `ipc_vault_client` fuzz target; the role through
+  `VaultClient` against a fake Vault on the loopback address (`crates/worker/tests/vault_client.rs`:
+  KV, metadata, listing, SSH signing and the CA key, userpass, lookup, renew, revoke, OIDC on
+  `127.0.0.1` and `localhost` from start to end, TLS by name and by IP with a chosen CA and
+  refused by the system store, by another CA and for another name, typed server errors, a
+  closed port, a port already taken, the account's renewal, capping, failed renewals, revocation
+  elsewhere, resume and sign-out); the test worker for helpers that claim confinement they do
+  not have, make a forbidden system call (killed by `SIGSYS`), try to open or create files
+  (every one `EACCES`), send garbage, a second `Ready`, an answer to another operation, an
+  unsealed, oversized or undecodable answer, hostile text, duplicate names, a certificate whose
+  fields lie or that fails a check, a page that is not the sign-in's, a page or a connection out
+  of turn, or never answer; the platform crate's Secret Service client against a fake service on
+  a private bus; and the live tests through the real helper (`crates/worker/tests/vault_live.rs`,
+  the same servers as above): KV, userpass with renewal and revocation, the account's sign-in
+  and sign-out, SSH signing, OpenBao namespaces, LDAP, OIDC through Dex and TLS with a chosen CA.
 
 ## 5. Interface: Qt Quick through cxx-qt (measured 2026-12-22, `research/m0/toolkit/`)
 
@@ -1129,6 +1265,17 @@ D-Bus calls that are not portals (the single-instance name, the Secret Service o
 logind) stay in the main process: the bus authenticates them by `SO_PEERCRED`, which needs no
 `/proc` access.
 
+The Secret Service client (`my_cm_platform::secret_service`, 2026-12-22) is the smallest one the
+specification (Secret Service API 0.2) allows, on the session bus connection the crate already
+has: a `plain` session (every service must offer it; the secret crosses the bus unencrypted,
+visible only to programs of the same user, which can read the keyring anyway, 10.4), items
+found by attributes only (`xdg:schema` first, as libsecret does; attributes hold names, never
+secrets), writes to the `default` collection replacing an item with the same attributes,
+unlocking and the service's prompts waited for at most 5 minutes, secrets read back bounded to
+64 KiB and handed in and out only as wiped memory. Inside a Flatpak it needs
+`--talk-name=org.freedesktop.secrets`, which packaging will grant (the packaging decision is
+still open).
+
 Start-up is bounded on both sides: the helper waits at most 5 s for the bus, 5 s for the
 portal's registry and 5 s for the Settings portal (15 s together) and then reports what it has;
 the main process waits 20 s for that report. Every timeout of the helper and its keeper is
@@ -1136,7 +1283,8 @@ checked when configured: longer than zero, at most an hour.
 
 | Need | How | Crate |
 | --- | --- | --- |
-| Vault key for automatic unlock, Vault token | Secret Service (D-Bus), or the Secret portal inside Flatpak | `oo7` |
+| Vault key for automatic unlock | Secret Service (D-Bus), or the Secret portal inside Flatpak | `oo7` |
+| Vault or OpenBao token | Secret Service (D-Bus), one item per server and namespace, schema `io.github.dogusp.MyCm.VaultToken` | `my_cm_platform::secret_service` (`zbus`) |
 | Notifications while not in front | Notification portal, through the portal helper | `zbus` in the portal helper |
 | Choosing files to import, download targets, shared folders | File chooser portal (returns paths; the main process opens them by the rules on `PortalPath`) | `zbus` in the portal helper |
 | Light or dark | Settings portal `color-scheme`, through the portal helper, with a manual override | `zbus` in the portal helper |
@@ -1199,7 +1347,7 @@ nothing in `crates/` depends on the interface toolkit).
   | Crate | Version | Licence | Used by | Why |
   | --- | --- | --- | --- | --- |
   | `tokio` | 1.55 | MIT | platform, ipc, broker, core, worker, hashivault (later all) | the one async runtime (section 8) |
-  | `zbus` | 6.8 | MIT | platform | the D-Bus name and `org.freedesktop.Application`; pure Rust, no libdbus |
+  | `zbus` | 6.8 | MIT | platform | the D-Bus name and `org.freedesktop.Application`; the Secret Service client; pure Rust, no libdbus |
   | `ashpd` | 0.14 | MIT | platform | portal proxies (Settings now; notifications, file chooser later) |
   | `thiserror` | 2 | MIT/Apache-2.0 | all libraries | typed errors |
   | `tracing` | 0.1 | MIT | broker (later all) | structured logs with the redaction layer of section 7 |
@@ -1226,19 +1374,23 @@ nothing in `crates/` depends on the interface toolkit).
   | `chacha20poly1305` | 0.11 | MIT/Apache-2.0 | vault | XChaCha20-Poly1305 (RustCrypto, audited by NCC Group) |
   | `ciborium` | 0.2 | Apache-2.0 | vault (tests only) | builds non-canonical and hostile CBOR for the decoder's tests |
   | `getrandom` | 0.4 | MIT/Apache-2.0 | vault, hashivault | salts, nonces and keys from the kernel; the OIDC client nonce |
-  | `secrecy`, `zeroize` | 0.10, 1.9 | MIT/Apache-2.0 | vault, hashivault (later all) | secret types that print `[redacted]` and wipe on drop |
-  | `serde_json` | 1 | MIT/Apache-2.0 | hashivault; vault (tests only) | Vault's JSON answers (in the vault-client helper only; `raw_value` copies a KV field once into wiped memory); the vault's test vectors |
-  | `ssh-key` | =0.7.1 | Apache-2.0/MIT | hostkeys, hashivault | SSH keys and certificates (RustCrypto), the exact version russh uses |
-  | `hmac`, `sha1` | 0.13, 0.11 | MIT/Apache-2.0 | hostkeys, ssh-config | hashed known-hosts names (HMAC-SHA1) and ssh's `%C`, both fixed by OpenSSH |
-  | `base64ct` | 1 | MIT/Apache-2.0 | hostkeys, hashivault | constant-time Base64 of keys and fingerprints |
+  | `secrecy`, `zeroize` | 0.10, 1.9 | MIT/Apache-2.0 | vault, hashivault, import; `zeroize` also in ipc, worker, platform (later all) | secret types that print `[redacted]` and wipe on drop |
+  | `serde_json` | 1 | MIT/Apache-2.0 | hashivault, import; vault, worker (tests only) | Vault's JSON answers (in the vault-client helper only; `raw_value` copies a KV field once into wiped memory); Remote Desktop Manager's JSON export (in the import helper only; its strings wiped after reading; RUSTSEC-2026-0650, a stack overflow on deep nesting, fixed in 1.0.157, which the workspace requires); the vault's test vectors |
+  | `ssh-key` | =0.7.1 | Apache-2.0/MIT | hostkeys, hashivault; worker (tests only) | SSH keys and certificates (RustCrypto), the exact version russh uses |
+  | `hmac`, `sha1` | 0.13, 0.11 | MIT/Apache-2.0 | hostkeys, ssh-config, import | hashed known-hosts names (HMAC-SHA1) and ssh's `%C`, both fixed by OpenSSH; mRemoteNG's PBKDF2-HMAC-SHA1 |
+  | `base64ct` | 1 | MIT/Apache-2.0 | hostkeys, hashivault, import | constant-time Base64 of keys and fingerprints, and of the encrypted passwords other managers keep |
   | `signature` | 3 | MIT/Apache-2.0 | hostkeys | the verification traits `ssh-key` uses |
-  | `hyper`, `http`, `http-body-util`, `bytes` | 1.13, 1.6, 0.1, 1.12 | MIT (`http`, `bytes`: MIT/Apache-2.0) | hashivault | HTTP/1.1 over the broker's socket through hyper's connection API; the OIDC callback's one request (4.5) |
-  | `hyper-util` | 0.1 | MIT | hashivault | only `TokioIo` and `TokioTimer`, the adapters between tokio and hyper |
-  | `rustls`, `tokio-rustls` | 0.23, 0.26 | Apache-2.0/ISC/MIT, MIT/Apache-2.0 | hashivault | TLS 1.3 and 1.2, verified, never optional (4.5) |
+  | `hyper`, `http`, `http-body-util`, `bytes` | 1.13, 1.6, 0.1, 1.12 | MIT (`http`, `bytes`: MIT/Apache-2.0) | hashivault; worker (tests only) | HTTP/1.1 over the broker's socket through hyper's connection API; the OIDC callback's one request (4.5); the vault-client tests' fake Vault |
+  | `hyper-util` | 0.1 | MIT | hashivault; worker (tests only) | only `TokioIo` and `TokioTimer`, the adapters between tokio and hyper |
+  | `rustls`, `tokio-rustls` | 0.23, 0.26 | Apache-2.0/ISC/MIT, MIT/Apache-2.0 | hashivault; worker (tests only) | TLS 1.3 and 1.2, verified, never optional (4.5) |
   | `aws-lc-rs` (through `rustls`) | 1.20 | ISC AND (Apache-2.0 OR ISC); AWS-LC: Apache-2.0, ISC, MIT, BSD-3-Clause | hashivault | rustls's default provider, with post-quantum hybrid key exchange (4.5) |
+  | `rustls-pki-types` | 1.16 | MIT/Apache-2.0 | hashivault; worker (tests only) | certificates, server names, and PEM decoding of the system's CA bundle and of a chosen CA file (`rustls-native-certs` was not taken: it lets `SSL_CERT_FILE` choose the trusted CAs, 4.5) |
+  | `rcgen` | 0.14 | MIT/Apache-2.0 | hashivault, worker (tests only) | test CAs and certificates (unknown, impostor, wrong name, expired) |
+  | `quick-xml` | 0.43 | MIT | import | mRemoteNG and Remote Desktop Manager XML (3.3): a pull reader by the `tafia/quick-xml` project (since 2016, released 2026), no default features (no serde, no encoding detection: the import decodes UTF-8 and UTF-16 itself); a document type declaration is refused and only XML's five entities are read. Its RustSec advisories (RUSTSEC-2026-0194, quadratic duplicate-attribute check; RUSTSEC-2026-0195, `NsReader` namespace allocation) are fixed from 0.41; the import also caps attributes per element and does not use `NsReader` |
+  | `unicode-normalization` | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | import | NFC and NFD of the name rule (DESIGN "Names"), at Unicode 18.0, by the `unicode-rs` project; no RustSec advisories. Its `tinyvec` (Zlib/Apache-2.0/MIT) comes with it. The case folding is our own table from `CaseFolding.txt` at the same version (checked by a test) |
+  | `aes-gcm`, `pbkdf2` | 0.11, 0.13 | MIT/Apache-2.0 | import | open mRemoteNG's passwords: AES-256-GCM with a 128-bit nonce and PBKDF2-HMAC-SHA1, as mRemoteNG's BouncyCastle provider writes them (RustCrypto; `aes-gcm` is already in the tree through `ssh-key`, its RUSTSEC-2023-0096 fixed from 0.10.3) |
+  | `cbc`, `des` | 0.2, 0.9 | MIT/Apache-2.0 | import | open Remmina's passwords, 3DES-CBC as `remmina_crypt.c` writes them (RustCrypto; `des` is already in the tree through `ssh-key`). Used only to read what Remmina wrote, never to protect anything of ours |
   | `rusqlite` with `libsqlite3-sys` (`bundled`) | 0.44, 0.41 (SQLite 3.55.0) | MIT; SQLite itself public domain | state | local state (3.4). The standard SQLite binding for Rust (first release 2014-11, latest 2026-12-10, both crates from the rusqlite project), safe API over the C library, no default features (no statement cache, no extension-loading API, no WebAssembly) and `limits` for `sqlite3_limit`. Extension loading is compiled into the bundled SQLite, off at runtime and switched off explicitly on every connection. The SQLite amalgamation is bundled and statically linked so every distribution runs one known version with `STRICT` tables, the defensive flag and `SQLITE_OPEN_NOFOLLOW`. RustSec has four advisories, all fixed long before these versions (rusqlite RUSTSEC-2020-0014 and 2021-0128; libsqlite3-sys RUSTSEC-2022-0090 and 2026-0459, SQLite CVEs); SQLite's own CVEs are filed against `libsqlite3-sys`, so `cargo-deny`'s daily advisory run flags a bundled SQLite that needs updating, and it is updated by raising `rusqlite` and `libsqlite3-sys` together. The file is our own, so a hostile database needs the user's own write access |
-  | `rustls-pki-types` | 1.16 | MIT/Apache-2.0 | hashivault | certificates, server names, and PEM decoding of the system's CA bundle and of a chosen CA file (`rustls-native-certs` was not taken: it lets `SSL_CERT_FILE` choose the trusted CAs, 4.5) |
-  | `rcgen` | 0.14 | MIT/Apache-2.0 | hashivault (tests only) | test CAs and certificates (unknown, impostor, wrong name, expired) |
 
   System libraries the app links: Qt 6.12 (Core, Gui, Qml, Quick, Quick Shapes, Quick Templates;
   Quick Test for tests only), `libxcb` for X11 startup notification; the private Qt Wayland client
@@ -1410,7 +1562,10 @@ nothing in `crates/` depends on the interface toolkit).
 | 2026-12-22 | Names once per folder, NFC with full case folding; sources known by a local id; moves between sources never held for an offline one; a missing jump host stops, never resolved elsewhere | 3.1 |
 | 2026-12-22 | RDP on `ironrdp-client`; H.264 by VA-API, then Cisco's binary with consent, then RemoteFX | 4.2 |
 | 2026-12-22 | HashiCorp Vault / OpenBao client (`crates/hashivault`): hyper 1's HTTP/1.1 connection API over the broker's socket; rustls with aws-lc-rs (post-quantum key exchange; AWS-LC's licence checked GPL-compatible), the system's CA bundle read from fixed paths (never from `SSL_CERT_FILE`) or a chosen CA file, no way to accept any certificate, `http://` only to this computer and `localhost` never resolved; bounded answers, redirects only to the same server under its API root | 4.5, 9 |
+| 2026-12-22 | Vault requests in a `vault-client` helper started per request (no files, no sockets of its own, sealed one-shot `memfd`s for credentials and answers); the main process checks a signed certificate again; the token only in the Secret Service | 4.5 |
+| 2026-12-22 | The Vault token in the Secret Service through our own small client on `zbus` (`plain` session), not `oo7`: no second crypto stack and no file keyring in the main process | 6 |
 | 2026-12-22 | Vault OIDC sign-in as Vault's CLI does it (loopback callback, `localhost:8250` by default, held on both `127.0.0.1` and `::1`), with a client nonce, the `state`, `redirect_uri` and `Host` checked by my-cm, stray requests ignored; Vault itself does PKCE and the ID-token nonce | 4.5 |
 | 2026-12-22 | Signed SSH certificates from Vault checked before use: key, principals, validity, time to live (always sent, 10 minutes by default), extensions (exactly as asked, or no permission beyond those accepted), serial, pinned CA; critical options shown | 4.5 |
 | 2026-12-22 | Local state in one SQLite file (`crates/state`, `rusqlite` with bundled SQLite): keyed by (source local id, connection id); write-ahead log with `synchronous = NORMAL`, `FULL` for writes that take a permission away or make a check stricter, rollback journal on network file systems; newer schemas refused unchanged, a schema other than its version's not ours; damaged files moved aside (only while no other handle holds the lock file) and approvals asked again, files that never held data removed, unreadable files refused; sources list in the settings, pins in `pins.toml` | 3.4, 9 |
 | 2026-12-22 | Credentials allowed by the user are keyed by (credential name, service, host, port), not by name and host: another port of the same host may be another person's server | 3.4, 10.3 |
+| 2026-12-22 | Imports in `crates/import`, on bytes only: credentials found come apart as wiping secrets offered for the vault and referenced by name, never written to a source; files bounded, XML without DTDs or entities; names unique per folder by Unicode's canonical caseless match; a jump host never dropped; `ProxyCommand` imported switched off | 3.3, 9 |

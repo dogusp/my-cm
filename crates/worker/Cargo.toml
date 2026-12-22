@@ -32,6 +32,10 @@ required-features = ["test-support"]
 test = false
 
 [dependencies]
+# The vault-client role: one request to a Vault or OpenBao server, and the public keys of a
+# signing request.
+my-cm-hashivault = { path = "../hashivault" }
+my-cm-hostkeys = { path = "../hostkeys" }
 # The resolver role: the broker's resolver helper runs in this executable.
 my-cm-broker = { path = "../broker" }
 # The channel to the main process: handshake, Ready and Fatal reports, commands.
@@ -46,10 +50,14 @@ my-cm-sandbox = { path = "../sandbox" }
 libc.workspace = true
 # The channel descriptor's flags, the panic hook's one non-blocking send, and the dump settings
 # that come first in `main`.
-rustix = { workspace = true, features = ["std", "net", "process"] }
+# `fs`: the test worker's hostile answers (`memfd` without seals, or too large) and its attempts
+# to open files once confined.
+rustix = { workspace = true, features = ["std", "fs", "net", "process"] }
 thiserror.workspace = true
 # The session's runtime: current-thread, started after confinement.
-tokio = { workspace = true, features = ["rt", "net", "time"] }
+tokio = { workspace = true, features = ["rt", "net", "time", "macros"] }
+# The vault-client role's credential, read once into wiped memory.
+zeroize = { workspace = true, features = ["alloc"] }
 
 [dev-dependencies]
 # The lifecycle tests drive both binaries through the main process's session manager.
@@ -59,10 +67,26 @@ my-cm-worker = { path = ".", features = ["test-support"] }
 # Folders for the test worker's behaviour links, inside the target folder.
 tempfile.workspace = true
 proptest = { workspace = true, features = ["std"] }
-rustix = { workspace = true, features = ["std", "net", "process", "fs"] }
+rustix = { workspace = true, features = ["std", "net", "process", "fs", "rand"] }
 # `signal`: the workers these tests start are built with Tokio's signal driver, as in any build
 # together with a crate that turns on tokio's `signal` or `process` feature (my-cm's interface:
 # `signal`; zbus's `tokio` feature: `process`), so the sandbox is tested against it.
-tokio = { workspace = true, features = ["rt", "rt-multi-thread", "net", "time", "macros", "sync", "signal"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "net", "time", "macros", "sync", "signal", "io-util"] }
 # The portal role's test: a fake portal on a private bus (platform's own test helpers).
 zbus = { workspace = true, features = ["tokio", "proxy", "service"] }
+# The vault-client tests: a fake Vault on the loopback address (HTTP and TLS), its test CA and
+# server certificates, SSH certificates signed by a test CA; the live tests' state file and
+# scripted browser.
+bytes = { workspace = true, features = ["std"] }
+http = { workspace = true, features = ["std"] }
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["client", "server", "http1"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+my-cm-broker = { path = "../broker" }
+rcgen = { workspace = true, features = ["crypto", "pem", "aws_lc_rs"] }
+rustls = { workspace = true, features = ["aws_lc_rs", "std"] }
+rustls-pki-types = { workspace = true, features = ["std"] }
+serde = { workspace = true, features = ["std", "derive"] }
+serde_json = { workspace = true, features = ["std"] }
+ssh-key = { workspace = true, features = ["alloc", "ed25519"] }
+tokio-rustls = { workspace = true, features = ["aws_lc_rs"] }

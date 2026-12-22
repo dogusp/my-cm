@@ -1,0 +1,41 @@
+[package]
+name = "my-cm-import"
+description = "Imports of my-cm: other connection managers' files turned into my-cm's connection model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The connection model the imports produce.
+my-cm-model = { path = "../model" }
+# `~/.ssh/config` and imported `ssh_config` files, read by our own reader (ARCHITECTURE 4.1).
+my-cm-ssh-config = { path = "../ssh-config" }
+# mRemoteNG's passwords: AES-256-GCM with a 128-bit nonce, the key by PBKDF2-HMAC-SHA1
+# (BouncyCastle's defaults, which mRemoteNG uses).
+aes-gcm = { workspace = true, features = ["aes", "zeroize"] }
+pbkdf2 = { workspace = true, features = ["hmac"] }
+sha1.workspace = true
+# Remmina's passwords: 3DES-CBC with the key and IV from `remmina.pref`'s `secret`.
+cbc = { workspace = true, features = ["zeroize"] }
+des = { workspace = true, features = ["zeroize"] }
+# Constant-time Base64 of encrypted values.
+base64ct = { workspace = true, features = ["alloc"] }
+# mRemoteNG and Remote Desktop Manager XML: no DTD, no entity but XML's five.
+quick-xml.workspace = true
+# Remote Desktop Manager's JSON export.
+serde_json = { workspace = true, features = ["std"] }
+# Found credentials as secrets that wipe themselves and print `[redacted]`.
+secrecy.workspace = true
+zeroize = { workspace = true, features = ["alloc"] }
+thiserror.workspace = true
+# NFC and NFD for the name rule (DESIGN "Names"); the case folding is ours (src/fold_table.rs).
+unicode-normalization = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+proptest = { workspace = true, features = ["std"] }

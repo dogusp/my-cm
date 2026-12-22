@@ -77,6 +77,59 @@ impl AsFd for ConnectedSocket {
     }
 }
 
+/// A listening TCP socket on this computer's loopback address that the broker opened for a
+/// helper (the OIDC sign-in's callback, ARCHITECTURE section 4.5), checked on arrival: a
+/// socket, IPv4 or IPv6, a stream, TCP, listening, bound to `127.0.0.1` or `::1`.
+///
+/// As with [`ConnectedSocket`], its blocking mode belongs to the open file description it shares
+/// with the broker's copy: the receiver sets the mode it needs before use.
+#[derive(Debug)]
+pub struct ListeningSocket(OwnedFd);
+
+impl ListeningSocket {
+    /// Checks `fd` and takes it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::FdRejected`] naming what is wrong; [`Error::Io`] when a check cannot be made.
+    pub fn from_fd(fd: OwnedFd) -> Result<Self, Error> {
+        check_socket(
+            fd.as_fd(),
+            &[AddressFamily::INET, AddressFamily::INET6],
+            SocketType::STREAM,
+        )?;
+        if rustix::net::sockopt::socket_protocol(&fd)? != Some(rustix::net::ipproto::TCP) {
+            return Err(FdRejection::WrongSocketProtocol.into());
+        }
+        if !rustix::net::sockopt::socket_acceptconn(&fd)? {
+            return Err(FdRejection::NotListening.into());
+        }
+        // Exactly the two addresses a redirect URI's host names (RFC 8252 section 7.3): not
+        // another address of 127.0.0.0/8, not every address.
+        let loopback = match std::net::SocketAddr::try_from(rustix::net::getsockname(&fd)?) {
+            Ok(std::net::SocketAddr::V4(v4)) => *v4.ip() == std::net::Ipv4Addr::LOCALHOST,
+            Ok(std::net::SocketAddr::V6(v6)) => *v6.ip() == std::net::Ipv6Addr::LOCALHOST,
+            Err(_) => false,
+        };
+        if !loopback {
+            return Err(FdRejection::NotLoopback.into());
+        }
+        Ok(Self(fd))
+    }
+
+    /// The socket as a standard TCP listener. Set its blocking mode before use; for Tokio,
+    /// `set_nonblocking(true)` then `tokio::net::TcpListener::from_std`.
+    pub fn into_tcp_listener(self) -> std::net::TcpListener {
+        std::net::TcpListener::from(self.0)
+    }
+}
+
+impl AsFd for ListeningSocket {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::{Ipv4Addr, TcpListener};
@@ -137,6 +190,54 @@ mod tests {
         assert!(matches!(
             ConnectedSocket::from_fd(socket),
             Err(Error::FdRejected(FdRejection::WrongSocketProtocol))
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn a_loopback_listener_is_accepted_and_others_are_refused() -> Result<(), Error> {
+        let v4 = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let port = v4.local_addr()?.port();
+        let listener = ListeningSocket::from_fd(v4.into())?.into_tcp_listener();
+        assert_eq!(listener.local_addr()?.port(), port);
+        if let Ok(v6) = TcpListener::bind((std::net::Ipv6Addr::LOCALHOST, 0)) {
+            assert!(ListeningSocket::from_fd(v6.into()).is_ok());
+        }
+        // Another loopback address than the one the redirect URI names, and every address.
+        for address in [Ipv4Addr::new(127, 0, 0, 2), Ipv4Addr::UNSPECIFIED] {
+            if let Ok(other) = TcpListener::bind((address, 0)) {
+                assert!(matches!(
+                    ListeningSocket::from_fd(other.into()),
+                    Err(Error::FdRejected(FdRejection::NotLoopback))
+                ));
+            }
+        }
+        // A connected socket is not a listener.
+        let server = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let client = TcpStream::connect(server.local_addr()?)?;
+        assert!(matches!(
+            ListeningSocket::from_fd(client.into()),
+            Err(Error::FdRejected(FdRejection::NotListening))
+        ));
+        // A bound socket that does not listen.
+        let bound = rustix::net::socket_with(
+            AddressFamily::INET,
+            SocketType::STREAM,
+            rustix::net::SocketFlags::CLOEXEC,
+            None,
+        )?;
+        rustix::net::bind(
+            &bound,
+            &std::net::SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+        )?;
+        assert!(matches!(
+            ListeningSocket::from_fd(bound),
+            Err(Error::FdRejected(FdRejection::NotListening))
+        ));
+        let (unix, _peer) = std::os::unix::net::UnixStream::pair()?;
+        assert!(matches!(
+            ListeningSocket::from_fd(unix.into()),
+            Err(Error::FdRejected(FdRejection::WrongSocketFamily))
         ));
         Ok(())
     }

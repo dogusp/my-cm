@@ -46,6 +46,12 @@ impl ServerText {
         &self.messages
     }
 
+    /// How many more messages the server sent than were kept.
+    #[must_use]
+    pub fn omitted(&self) -> usize {
+        self.omitted
+    }
+
     /// Whether the server said nothing.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -147,6 +153,7 @@ mod tests {
             MAX_SERVER_MESSAGE_CHARS + 1
         );
         assert!(text.to_string().ends_with("(and 6 more)"));
+        assert_eq!(text.omitted(), 6);
     }
 
     #[test]

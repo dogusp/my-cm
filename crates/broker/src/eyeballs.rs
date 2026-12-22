@@ -166,14 +166,16 @@ async fn maybe_until(at: Option<Instant>) {
     }
 }
 
-/// Connects to `target`: through the resolver for a name, straight to `literal` for an address.
+/// Connects to `target`: through the resolver for a name, straight to `literals` for addresses
+/// known without a lookup (an address literal, or the loopback addresses of `localhost`),
+/// interleaved as resolved addresses are.
 pub(crate) async fn race<R: Resolve, C: Connect>(
     resolver: &R,
     connector: &C,
     timeouts: &Timeouts,
     target: &Target,
     name: Option<&HostName>,
-    literal: Option<SocketAddr>,
+    literals: &[SocketAddr],
 ) -> Result<Established<C::Stream>, ConnectError> {
     let start = Instant::now();
     let port = target.port().get();
@@ -187,10 +189,10 @@ pub(crate) async fn race<R: Resolve, C: Connect>(
     }
     let mut lookup_errors: Vec<(Family, ResolveFailure)> = Vec::new();
     let mut failed: Vec<FailedAttempt> = Vec::new();
-    if let Some(addr) = literal {
+    for addr in literals {
         // A `Host` is checked when it is built; this is the same rule as for resolved
         // addresses, so nothing reaches `connect` unchecked.
-        queue.offer(addr, port, Duration::ZERO, &mut failed);
+        queue.offer(*addr, port, Duration::ZERO, &mut failed);
     }
     let mut resolution_delay_until: Option<Instant> = None;
     let mut resolved_after: Option<Duration> = None;
@@ -666,7 +668,7 @@ mod tests {
         timeouts: Timeouts,
     ) -> Result<Established<SocketAddr>, ConnectError> {
         let (target, name) = named();
-        race(resolver, connector, &timeouts, &target, Some(&name), None).await
+        race(resolver, connector, &timeouts, &target, Some(&name), &[]).await
     }
 
     fn unreachable(result: Result<Established<SocketAddr>, ConnectError>) -> Unreachable {
@@ -1041,7 +1043,7 @@ mod tests {
             &timeouts(),
             &target,
             None,
-            Some(sa(v4(1))),
+            &[sa(v4(1))],
         )
         .await
         .unwrap();
@@ -1057,7 +1059,7 @@ mod tests {
                 &timeouts(),
                 &target,
                 None,
-                Some(sa(v4(1))),
+                &[sa(v4(1))],
             )
             .await,
         );
@@ -1066,6 +1068,41 @@ mod tests {
         assert_eq!(failure.elapsed, Duration::from_secs(15));
         assert_eq!(failure.attempts[0].lasted, Duration::from_secs(15));
         assert_eq!(failure.attempts[0].failure, AttemptFailure::TimedOut);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn several_literals_are_raced_without_the_resolver() {
+        // `localhost` of a Vault address: both loopback addresses, no lookup. IPv6 first (RFC
+        // 8305 section 4); when it is refused, IPv4 at once.
+        let resolver = FakeResolver::new(answer(0, &[v6(9)]), answer(0, &[v4(9)]));
+        let connector = FakeConnector::new(&[
+            (v6(1), Behaviour::Fail(1, AttemptFailure::Refused)),
+            (v4(1), Behaviour::Connect(1)),
+        ]);
+        let target = Target::parse("localhost", PORT).unwrap();
+        let done = race(
+            &resolver,
+            &connector,
+            &timeouts(),
+            &target,
+            None,
+            &[sa(v4(1)), sa(v6(1))],
+        )
+        .await
+        .unwrap();
+        assert_eq!(done.peer, sa(v4(1)));
+        assert_eq!(done.failed.len(), 1);
+        assert_eq!(done.failed[0].address, sa(v6(1)));
+        assert_eq!(resolver.calls.load(Ordering::SeqCst), 0);
+        let started: Vec<IpAddr> = connector.started().into_iter().map(|(ip, _)| ip).collect();
+        assert_eq!(started, [v6(1), v4(1)]);
+
+        // An empty list and no name: nothing to try.
+        let connector = FakeConnector::new(&[]);
+        let failure =
+            unreachable(race(&resolver, &connector, &timeouts(), &target, None, &[]).await);
+        assert!(failure.attempts.is_empty());
+        assert!(connector.started().is_empty());
     }
 
     #[tokio::test(start_paused = true)]
@@ -1090,7 +1127,7 @@ mod tests {
                     &timeouts(),
                     &target,
                     None,
-                    Some(sa(literal)),
+                    &[sa(literal)],
                 )
                 .await,
             );
@@ -1110,17 +1147,8 @@ mod tests {
             2,
         ));
         let connector = FakeConnector::new(&[]);
-        let failure = unreachable(
-            race(
-                &resolver,
-                &connector,
-                &timeouts(),
-                &target,
-                None,
-                Some(scoped),
-            )
-            .await,
-        );
+        let failure =
+            unreachable(race(&resolver, &connector, &timeouts(), &target, None, &[scoped]).await);
         assert_eq!(
             failure.common_failure(),
             Some(AttemptFailure::NotAHostAddress)
@@ -1185,7 +1213,7 @@ mod tests {
         let connector = FakeConnector::new(&[]);
         let (target, name) = named();
         let t = timeouts();
-        let race = race(&resolver, &connector, &t, &target, Some(&name), None);
+        let race = race(&resolver, &connector, &t, &target, Some(&name), &[]);
         assert!(tokio::time::timeout(ms(400), race).await.is_err());
         assert_eq!(connector.started().len(), 2);
         assert_eq!(connector.dropped.load(Ordering::SeqCst), 2);

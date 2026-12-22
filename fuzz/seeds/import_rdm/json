@@ -1,0 +1,19 @@
+{
+  "Connections": [
+    {
+      "ConnectionType": "RDPConfigured",
+      "Name": "Files",
+      "Group": "Site\\Servers",
+      "Url": "files.example.com:3390",
+      "Description": "From the JSON form",
+      "CredentialConnectionID": "11111111-0000-4000-8000-000000000009",
+      "RDP": {}
+    },
+    {
+      "ConnectionType": "Credential",
+      "ID": "11111111-0000-4000-8000-000000000009",
+      "Name": "Office account",
+      "Credentials": { "UserName": "alice", "Domain": "EXAMPLE", "Password": "not-a-real-password" }
+    }
+  ]
+}

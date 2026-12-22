@@ -13,8 +13,13 @@
 //!   with [`Error::VersionMismatch`]. Anything appended to a hello by a later version is
 //!   ignored, so two builds always report a mismatch, never a decoding error. The hello is not a
 //!   message: messages start after it;
-//! - **packets without descriptors**: a helper's messages carry none, so a packet that brings
-//!   any is refused ([`Error::FdCount`]) and its descriptors are closed;
+//! - **descriptors counted by type**: each message states how many descriptors travel with it
+//!   ([`HelperMessage::fd_count`], none unless the protocol says otherwise); a packet that brings
+//!   any other number is refused ([`Error::FdCount`]) and its descriptors are closed. Most
+//!   helpers' messages carry none and use [`AsyncHelperClient::send`] and
+//!   [`AsyncHelperClient::recv`]; a protocol whose messages carry descriptors (the vault-client
+//!   helper's, [`crate::vault`]) uses the `_with_fds` methods, which hand the descriptors over
+//!   owned, to be checked by the receiver for what its message says they are;
 //! - **one message per packet**, decoded whole ([`Error::TrailingBytes`] otherwise), at most
 //!   [`crate::MAX_PACKET_BYTES`];
 //! - on the main side, **sends that never wait** ([`Error::PeerBacklogged`] when the helper is
@@ -24,6 +29,7 @@
 //! message from a helper as it treats a worker's: as written by someone else.
 
 use std::marker::PhantomData;
+use std::os::fd::{BorrowedFd, OwnedFd};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -37,6 +43,12 @@ use crate::message::hello_version;
 pub trait HelperMessage: Serialize + DeserializeOwned {
     /// The variant's name, for errors and logs (never its contents).
     fn name(&self) -> &'static str;
+
+    /// How many file descriptors travel with this message: none unless the protocol's message
+    /// says so. A packet with any other number is refused and its descriptors closed.
+    fn fd_count(&self) -> usize {
+        0
+    }
 
     /// Encodes the message into one packet's bytes.
     ///
@@ -81,17 +93,44 @@ fn check_hello(packet: &Packet, ours: u32, expected: &'static str) -> Result<(),
     }
 }
 
-/// Decodes a received packet as one message, refusing descriptors.
-fn message<M: HelperMessage>(packet: Packet) -> Result<M, Error> {
+/// Decodes a received packet as one message with exactly the descriptors its type states.
+fn message_with_fds<M: HelperMessage>(packet: Packet) -> Result<(M, Vec<OwnedFd>), Error> {
     let message = M::decode(&packet.bytes)?;
-    if !packet.fds.is_empty() {
+    if packet.fds.len() != message.fd_count() {
         return Err(Error::FdCount {
             message: message.name(),
-            expected: 0,
+            expected: message.fd_count(),
             actual: packet.fds.len(),
         });
     }
+    Ok((message, packet.fds))
+}
+
+/// Decodes a received packet as one message that carries no descriptor: a message whose type
+/// states descriptors is refused here too ([`Error::FdCount`] with `expected` 0), its
+/// descriptors closed, since this receiver would drop them unchecked.
+fn message<M: HelperMessage>(packet: Packet) -> Result<M, Error> {
+    let (message, fds) = message_with_fds::<M>(packet)?;
+    if !fds.is_empty() {
+        return Err(Error::FdCount {
+            message: message.name(),
+            expected: 0,
+            actual: fds.len(),
+        });
+    }
     Ok(message)
+}
+
+/// Checks that `fds` are as many as `message` states, before it is sent.
+fn check_outgoing<M: HelperMessage>(message: &M, fds: &[BorrowedFd<'_>]) -> Result<(), Error> {
+    if fds.len() != message.fd_count() {
+        return Err(Error::FdCount {
+            message: message.name(),
+            expected: message.fd_count(),
+            actual: fds.len(),
+        });
+    }
+    Ok(())
 }
 
 /// The main process's end of a helper's channel: sends `Out`, receives `In`.
@@ -133,9 +172,23 @@ impl<Out: HelperMessage, In: HelperMessage> AsyncHelperClient<Out, In> {
     ///
     /// # Errors
     ///
-    /// [`Error::PeerBacklogged`], [`Error::Closed`], or the message does not encode.
+    /// [`Error::PeerBacklogged`], [`Error::Closed`], or the message does not encode;
+    /// [`Error::FdCount`] for a message that carries descriptors (use
+    /// [`send_with_fds`](Self::send_with_fds)).
     pub fn send(&self, message: &Out) -> Result<(), Error> {
-        self.channel.try_send_packet(&message.encode()?, &[])
+        self.send_with_fds(message, &[])
+    }
+
+    /// Sends a message with its descriptors, without waiting. The descriptors are duplicated
+    /// into the helper by the kernel; the caller closes its own copies afterwards.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::FdCount`] when `fds` are not as many as the message states; as
+    /// [`send`](Self::send) otherwise.
+    pub fn send_with_fds(&self, message: &Out, fds: &[BorrowedFd<'_>]) -> Result<(), Error> {
+        check_outgoing(message, fds)?;
+        self.channel.try_send_packet(&message.encode()?, fds)
     }
 
     /// Receives the next message. Cancel safe: a dropped call has taken nothing.
@@ -143,9 +196,20 @@ impl<Out: HelperMessage, In: HelperMessage> AsyncHelperClient<Out, In> {
     /// # Errors
     ///
     /// [`Error::Closed`] once the helper ended and everything it sent was received; any other
-    /// error is a helper that broke the protocol.
+    /// error is a helper that broke the protocol, a message with descriptors included.
     pub async fn recv(&self) -> Result<In, Error> {
         message(self.channel.recv_packet().await?)
+    }
+
+    /// Receives the next message with exactly the descriptors its type states, owned (closed
+    /// when dropped) and not yet checked: the caller checks each for what the message says it
+    /// is before using it. Cancel safe.
+    ///
+    /// # Errors
+    ///
+    /// As [`recv`](Self::recv); [`Error::FdCount`] for another number of descriptors.
+    pub async fn recv_with_fds(&self) -> Result<(In, Vec<OwnedFd>), Error> {
+        message_with_fds(self.channel.recv_packet().await?)
     }
 }
 
@@ -184,18 +248,41 @@ impl<In: HelperMessage, Out: HelperMessage> HelperEndpoint<In, Out> {
     ///
     /// # Errors
     ///
-    /// [`Error::Closed`], or the message does not encode.
+    /// [`Error::Closed`], or the message does not encode; [`Error::FdCount`] for a message
+    /// that carries descriptors.
     pub fn send(&self, message: &Out) -> Result<(), Error> {
-        self.channel.send_packet(&message.encode()?, &[])
+        self.send_with_fds(message, &[])
+    }
+
+    /// Sends a message with its descriptors, waiting while the main process's queue is full.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::FdCount`] when `fds` are not as many as the message states; as
+    /// [`send`](Self::send) otherwise.
+    pub fn send_with_fds(&self, message: &Out, fds: &[BorrowedFd<'_>]) -> Result<(), Error> {
+        check_outgoing(message, fds)?;
+        self.channel.send_packet(&message.encode()?, fds)
     }
 
     /// Receives the next message, waiting for it.
     ///
     /// # Errors
     ///
-    /// [`Error::Closed`] once the main process closed its end; a malformed message.
+    /// [`Error::Closed`] once the main process closed its end; a malformed message, or one with
+    /// descriptors.
     pub fn recv(&self) -> Result<In, Error> {
         message(self.channel.recv_packet()?)
+    }
+
+    /// Receives the next message with exactly the descriptors its type states, owned and not
+    /// yet checked.
+    ///
+    /// # Errors
+    ///
+    /// As [`recv`](Self::recv); [`Error::FdCount`] for another number of descriptors.
+    pub fn recv_with_fds(&self) -> Result<(In, Vec<OwnedFd>), Error> {
+        message_with_fds(self.channel.recv_packet()?)
     }
 
     /// Turns this end into an async one; inside a Tokio runtime with I/O.
@@ -229,18 +316,41 @@ impl<In: HelperMessage, Out: HelperMessage> AsyncHelperEndpoint<In, Out> {
     ///
     /// # Errors
     ///
-    /// [`Error::Closed`], or the message does not encode.
+    /// [`Error::Closed`], or the message does not encode; [`Error::FdCount`] for a message
+    /// that carries descriptors.
     pub async fn send(&self, message: &Out) -> Result<(), Error> {
-        self.channel.send_packet(&message.encode()?, &[]).await
+        self.send_with_fds(message, &[]).await
+    }
+
+    /// Sends a message with its descriptors, waiting while the main process's queue is full.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::FdCount`] when `fds` are not as many as the message states; as
+    /// [`send`](Self::send) otherwise.
+    pub async fn send_with_fds(&self, message: &Out, fds: &[BorrowedFd<'_>]) -> Result<(), Error> {
+        check_outgoing(message, fds)?;
+        self.channel.send_packet(&message.encode()?, fds).await
     }
 
     /// Receives the next message. Cancel safe.
     ///
     /// # Errors
     ///
-    /// [`Error::Closed`] once the main process closed its end; a malformed message.
+    /// [`Error::Closed`] once the main process closed its end; a malformed message, or one with
+    /// descriptors.
     pub async fn recv(&self) -> Result<In, Error> {
         message(self.channel.recv_packet().await?)
+    }
+
+    /// Receives the next message with exactly the descriptors its type states, owned and not
+    /// yet checked. Cancel safe.
+    ///
+    /// # Errors
+    ///
+    /// As [`recv`](Self::recv); [`Error::FdCount`] for another number of descriptors.
+    pub async fn recv_with_fds(&self) -> Result<(In, Vec<OwnedFd>), Error> {
+        message_with_fds(self.channel.recv_packet().await?)
     }
 }
 
@@ -257,6 +367,8 @@ mod tests {
     enum Up {
         Text(BoundedString<8>),
         Stop,
+        /// Carries two descriptors.
+        Carry,
     }
 
     impl HelperMessage for Up {
@@ -264,6 +376,14 @@ mod tests {
             match self {
                 Self::Text(_) => "Text",
                 Self::Stop => "Stop",
+                Self::Carry => "Carry",
+            }
+        }
+
+        fn fd_count(&self) -> usize {
+            match self {
+                Self::Carry => 2,
+                Self::Text(_) | Self::Stop => 0,
             }
         }
     }
@@ -371,6 +491,77 @@ mod tests {
         // The channel goes on.
         main.send_packet(&Up::Stop.encode()?, &[])?;
         assert_eq!(endpoint.recv()?, Up::Stop);
+        Ok(())
+    }
+
+    #[test]
+    fn descriptors_travel_only_with_messages_that_state_them() -> TestResult {
+        let (main, helper) = Channel::pair()?;
+        main.send_packet(&hello(1)?, &[])?;
+        let endpoint = HelperEndpoint::<Up, Down>::handshake(helper, 1)?;
+        let first = std::fs::File::open("/dev/null")?;
+        let (second, _peer) = std::os::unix::net::UnixStream::pair()?;
+
+        // Exactly the stated number arrives with the message, owned.
+        main.send_packet(&Up::Carry.encode()?, &[first.as_fd(), second.as_fd()])?;
+        let (message, fds) = endpoint.recv_with_fds()?;
+        assert_eq!(message, Up::Carry);
+        assert_eq!(fds.len(), 2);
+
+        // One too few, one too many, or descriptors with a message that states none.
+        main.send_packet(&Up::Carry.encode()?, &[first.as_fd()])?;
+        assert!(matches!(
+            endpoint.recv_with_fds(),
+            Err(Error::FdCount {
+                expected: 2,
+                actual: 1,
+                ..
+            })
+        ));
+        main.send_packet(&Up::Stop.encode()?, &[first.as_fd()])?;
+        assert!(matches!(
+            endpoint.recv_with_fds(),
+            Err(Error::FdCount {
+                expected: 0,
+                actual: 1,
+                ..
+            })
+        ));
+        // `recv` refuses a message that carries descriptors: it would drop them unchecked.
+        main.send_packet(&Up::Carry.encode()?, &[first.as_fd(), second.as_fd()])?;
+        assert!(matches!(
+            endpoint.recv(),
+            Err(Error::FdCount {
+                expected: 0,
+                actual: 2,
+                ..
+            })
+        ));
+
+        // The sending side counts too, before anything is sent.
+        let client_side = HelperEndpoint::<Down, Up> {
+            channel: main,
+            _messages: PhantomData,
+        };
+        assert!(matches!(
+            client_side.send(&Up::Carry),
+            Err(Error::FdCount {
+                expected: 2,
+                actual: 0,
+                ..
+            })
+        ));
+        assert!(matches!(
+            client_side.send_with_fds(&Up::Stop, &[first.as_fd()]),
+            Err(Error::FdCount {
+                expected: 0,
+                actual: 1,
+                ..
+            })
+        ));
+        client_side.send_with_fds(&Up::Carry, &[first.as_fd(), second.as_fd()])?;
+        let (message, fds) = endpoint.recv_with_fds()?;
+        assert_eq!((message, fds.len()), (Up::Carry, 2));
         Ok(())
     }
 

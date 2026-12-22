@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ArrayOfConnection>
+  <Connection>
+    <ConnectionType>Group</ConnectionType>
+    <Group>Site\Servers</Group>
+    <ID>11111111-0000-4000-8000-000000000001</ID>
+    <Name>Servers</Name>
+    <Description>Every server of the site</Description>
+  </Connection>
+  <Connection>
+    <ConnectionType>RDPConfigured</ConnectionType>
+    <Group>Site\Servers</Group>
+    <ID>11111111-0000-4000-8000-000000000002</ID>
+    <Name>Files</Name>
+    <Url>files.example.com</Url>
+    <Domain>EXAMPLE</Domain>
+    <CredentialConnectionID>11111111-0000-4000-8000-000000000009</CredentialConnectionID>
+    <RDP>
+      <UserName>alice</UserName>
+    </RDP>
+  </Connection>
+  <Connection>
+    <ConnectionType>SSHShell</ConnectionType>
+    <Group>Site\Servers</Group>
+    <ID>11111111-0000-4000-8000-000000000003</ID>
+    <Name>Web</Name>
+    <Terminal>
+      <Host>192.0.2.21</Host>
+      <HostPort>2222</HostPort>
+      <SafePassword>QUFBQUFBQUFBQUFB</SafePassword>
+    </Terminal>
+    <UserName>alice</UserName>
+  </Connection>
+  <Connection>
+    <ConnectionType>Credential</ConnectionType>
+    <ID>11111111-0000-4000-8000-000000000009</ID>
+    <Name>Office account</Name>
+    <Credentials>
+      <UserName>alice</UserName>
+      <Domain>EXAMPLE</Domain>
+      <Password>not-a-real-password</Password>
+    </Credentials>
+  </Connection>
+</ArrayOfConnection>

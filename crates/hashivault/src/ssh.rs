@@ -279,6 +279,47 @@ impl UserCertificate {
     pub fn allows(&self, user: &str) -> bool {
         self.principals.iter().any(|principal| principal == user)
     }
+
+    /// Decodes a certificate from its wire encoding, with the checks [`Client::ssh_sign`] makes
+    /// on the one Vault returns: `my-cm-hostkeys`'s bounds, the CA's signature over these exact
+    /// bytes, a user certificate, names and values escaped. For a process that receives a
+    /// certificate from another (in my-cm, the main process from the vault-client helper) and
+    /// checks it again before it uses it, with [`check`](Self::check).
+    ///
+    /// # Errors
+    /// [`CertificateCheckError::Unreadable`], [`CertificateCheckError::BadSignature`] or
+    /// [`CertificateCheckError::NotAUserCertificate`].
+    pub fn from_wire(blob: &[u8]) -> Result<Self, CertificateCheckError> {
+        if blob.len() > MAX_KEY_BLOB {
+            return Err(CertificateCheckError::Unreadable);
+        }
+        let decoded =
+            ssh_key::PublicKey::from_bytes(blob).map_err(|_| CertificateCheckError::Unreadable)?;
+        let ssh_key::public::KeyData::Certificate(full) = decoded.key_data() else {
+            return Err(CertificateCheckError::Unreadable);
+        };
+        let line = format!(
+            "{} {}",
+            full.algorithm().to_certificate_type(),
+            Base64::encode_string(blob)
+        );
+        decode_certificate(&line)
+    }
+
+    /// Checks the certificate against `request` and `expected_ca` at `now`: the checks
+    /// [`Client::ssh_sign`] makes after decoding (the module's documentation), except the
+    /// answer's serial number, which only Vault's answer holds.
+    ///
+    /// # Errors
+    /// The [`CertificateCheckError`] of the first check that failed.
+    pub fn check(
+        &self,
+        request: &SignRequest,
+        expected_ca: Option<&PublicKey>,
+        now: SystemTime,
+    ) -> Result<(), CertificateCheckError> {
+        check_certificate(self, request, expected_ca, now)
+    }
 }
 
 #[derive(Serialize)]
@@ -724,6 +765,60 @@ mod tests {
             "data": {"serial_number": serial, "signed_key": format!("{line}\n")}
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_certificate_from_wire_bytes_gets_the_same_checks() {
+        let (user, ca) = (key(1), key(2));
+        let now = UNIX_EPOCH + Duration::from_secs(NOW);
+        let line = sign(
+            &user,
+            &ca,
+            CertType::User,
+            &["alice"],
+            (NOW - 30, NOW + 600),
+        );
+        let from_line = decode_certificate(&line).unwrap();
+        let from_wire = UserCertificate::from_wire(from_line.to_wire()).unwrap();
+        assert_eq!(from_wire.to_openssh(), from_line.to_openssh());
+        assert_eq!(from_wire.serial(), from_line.serial());
+        assert_eq!(from_wire.principals(), ["alice"]);
+        assert_eq!(from_wire.extensions(), from_line.extensions());
+        let asked = request(&user, &["alice"], None);
+        assert_eq!(from_wire.check(&asked, Some(&public(&ca)), now), Ok(()));
+        assert_eq!(
+            from_wire.check(&asked, Some(&public(&user)), now),
+            Err(CertificateCheckError::WrongAuthority)
+        );
+        assert_eq!(
+            from_wire.check(&request(&user, &["bob"], None), None, now),
+            Err(CertificateCheckError::WrongPrincipals)
+        );
+
+        // One flipped byte in the signed part breaks the signature; a host certificate and a
+        // plain key are refused; so is anything above the bound.
+        let mut tampered = from_line.to_wire().to_vec();
+        let middle = tampered.len() / 2;
+        tampered[middle] ^= 1;
+        assert!(UserCertificate::from_wire(&tampered).is_err());
+        let host = sign(
+            &user,
+            &ca,
+            CertType::Host,
+            &["alice"],
+            (NOW - 30, NOW + 600),
+        );
+        let host = decode_certificate(&host).map(|c| c.to_wire().to_vec());
+        assert_eq!(host.err(), Some(CertificateCheckError::NotAUserCertificate));
+        let plain = user.public_key().to_bytes().unwrap();
+        assert_eq!(
+            UserCertificate::from_wire(&plain).err(),
+            Some(CertificateCheckError::Unreadable)
+        );
+        assert_eq!(
+            UserCertificate::from_wire(&vec![0; MAX_KEY_BLOB + 1]).err(),
+            Some(CertificateCheckError::Unreadable)
+        );
     }
 
     fn request(user: &PrivateKey, principals: &[&str], ttl: Option<u64>) -> SignRequest {

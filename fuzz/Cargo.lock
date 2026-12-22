@@ -211,6 +211,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
+name = "cbc"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce2dc9ee5f88d11e0beb842c88b33c8a5cf0d1329c4b19494af42b07dbfe8896"
+dependencies = [
+ "cipher",
+]
+
+[[package]]
 name = "cc"
 version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -986,6 +995,7 @@ dependencies = [
  "my-cm-broker",
  "my-cm-hashivault",
  "my-cm-hostkeys",
+ "my-cm-import",
  "my-cm-ipc",
  "my-cm-platform",
  "my-cm-sources",
@@ -994,6 +1004,7 @@ dependencies = [
  "my-cm-terminal-wire",
  "my-cm-vault",
  "postcard",
+ "secrecy",
  "ssh-key",
 ]
 
@@ -1037,6 +1048,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "my-cm-import"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "base64ct",
+ "cbc",
+ "des",
+ "my-cm-model",
+ "my-cm-ssh-config",
+ "pbkdf2",
+ "quick-xml",
+ "secrecy",
+ "serde_json",
+ "sha1",
+ "thiserror",
+ "unicode-normalization",
+ "zeroize",
+]
+
+[[package]]
 name = "my-cm-ipc"
 version = "0.1.0"
 dependencies = [
@@ -1045,6 +1076,7 @@ dependencies = [
  "serde",
  "thiserror",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]
@@ -1070,6 +1102,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "zbus",
+ "zeroize",
 ]
 
 [[package]]
@@ -1236,6 +1269,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pbkdf2"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "112d82ceb8c5bf524d9af484d4e4970c9fd5a0cc15ba14ad93dccd28873b0629"
+dependencies = [
+ "digest",
+ "hmac",
+]
+
+[[package]]
 name = "pem-rfc7468"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1358,6 +1401,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "quick-xml"
+version = "0.43.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2163a4eb88ec81db00536d33b0a98bc395555c95c6df9da1e5e12b9733b40d7"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
@@ -1869,6 +1921,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
 name = "tokio"
 version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1986,6 +2044,15 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "unicode-width"

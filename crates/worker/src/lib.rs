@@ -14,8 +14,8 @@
 //!   ([`namespace_step`]).
 //!
 //! The worker itself is the `my-cm-worker` binary of this package: a session worker, or the
-//! broker's resolver helper ([`Role::Resolver`]) or the portal helper ([`Role::Portal`]), so a
-//! package ships one helper program, not three.
+//! broker's resolver helper ([`Role::Resolver`]), the portal helper ([`Role::Portal`]) or the
+//! vault-client helper ([`Role::VaultClient`]), so a package ships one helper program, not four.
 //!
 //! # Tests
 //!
@@ -104,6 +104,8 @@ const SESSION: &str = "session";
 const RESOLVER: &str = "resolver";
 /// The command-line word for [`Role::Portal`].
 const PORTAL: &str = "portal";
+/// The command-line word for [`Role::VaultClient`].
+const VAULT_CLIENT: &str = "vault-client";
 /// The command-line flag that accepts reduced isolation.
 const ALLOW_REDUCED: &str = "--allow-reduced-isolation";
 
@@ -124,6 +126,13 @@ pub enum Role {
     /// and holds no secret; it gets the session bus address on its channel, not on the command
     /// line. It takes no flags.
     Portal,
+    /// The vault-client helper (ARCHITECTURE 4.5): one request to a HashiCorp Vault or OpenBao
+    /// server (a KV read, an SSH certificate, a sign-in, a token's renewal or revocation) on a
+    /// socket the broker connected, with the token handed over in a sealed `memfd`, answered in
+    /// `my_cm_ipc::vault`'s messages on [`CHANNEL_FD`]. It parses what the server sends, so it
+    /// is confined as a session worker is, without files; it takes
+    /// `--allow-reduced-isolation` as a session does, by the user's same choice.
+    VaultClient,
 }
 
 impl Role {
@@ -135,6 +144,8 @@ impl Role {
             Some(Self::Resolver)
         } else if arg == PORTAL {
             Some(Self::Portal)
+        } else if arg == VAULT_CLIENT {
+            Some(Self::VaultClient)
         } else {
             None
         }
@@ -146,12 +157,13 @@ impl Role {
             Self::Session => SESSION,
             Self::Resolver => RESOLVER,
             Self::Portal => PORTAL,
+            Self::VaultClient => VAULT_CLIENT,
         }
     }
 }
 
-/// A worker's command line, after `argv[0]`: `session [--allow-reduced-isolation]`, `resolver`
-/// or `portal`.
+/// A worker's command line, after `argv[0]`: `session [--allow-reduced-isolation]`, `resolver`,
+/// `portal` or `vault-client [--allow-reduced-isolation]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Invocation {
     /// What the worker does.
@@ -202,10 +214,24 @@ impl Invocation {
         }
     }
 
+    /// The vault-client helper, refusing reduced isolation unless `allow_reduced_isolation`
+    /// (the user's choice for sessions).
+    pub fn vault_client(allow_reduced_isolation: bool) -> Self {
+        Self {
+            role: Role::VaultClient,
+            allow_reduced_isolation,
+        }
+    }
+
+    /// Whether the role takes `--allow-reduced-isolation`.
+    fn takes_reduced_isolation(role: Role) -> bool {
+        matches!(role, Role::Session | Role::VaultClient)
+    }
+
     /// The arguments to start the worker with, after `argv[0]`.
     pub fn to_args(&self) -> Vec<&'static str> {
         let mut args = vec![self.role.as_arg()];
-        if self.allow_reduced_isolation && self.role == Role::Session {
+        if self.allow_reduced_isolation && Self::takes_reduced_isolation(self.role) {
             args.push(ALLOW_REDUCED);
         }
         args
@@ -224,7 +250,10 @@ impl Invocation {
         let role = Role::from_arg(&first).ok_or(UsageError::UnknownRole)?;
         let mut allow_reduced_isolation = false;
         for arg in args {
-            if role == Role::Session && arg == ALLOW_REDUCED && !allow_reduced_isolation {
+            if Self::takes_reduced_isolation(role)
+                && arg == ALLOW_REDUCED
+                && !allow_reduced_isolation
+            {
                 allow_reduced_isolation = true;
             } else {
                 return Err(UsageError::UnknownArgument);
@@ -253,6 +282,8 @@ mod tests {
             },
             Invocation::resolver(),
             Invocation::portal(),
+            Invocation::vault_client(false),
+            Invocation::vault_client(true),
         ];
         for invocation in all {
             assert_eq!(Invocation::parse(invocation.to_args()), Ok(invocation));
@@ -264,6 +295,14 @@ mod tests {
         assert_eq!(Invocation::session().to_args(), vec!["session"]);
         assert_eq!(Invocation::resolver().to_args(), vec!["resolver"]);
         assert_eq!(Invocation::portal().to_args(), vec!["portal"]);
+        assert_eq!(
+            Invocation::vault_client(false).to_args(),
+            vec!["vault-client"]
+        );
+        assert_eq!(
+            Invocation::vault_client(true).to_args(),
+            vec!["vault-client", "--allow-reduced-isolation"]
+        );
         let reduced = Invocation {
             allow_reduced_isolation: true,
             ..Invocation::session()
@@ -298,6 +337,12 @@ mod tests {
             &["resolver", "session"],
             &["portal", "--allow-reduced-isolation"],
             &["portal", "unix:path=/run/user/1000/bus"],
+            &["vault-client", "https://vault.example"],
+            &[
+                "vault-client",
+                "--allow-reduced-isolation",
+                "--allow-reduced-isolation",
+            ],
         ] {
             assert_eq!(
                 Invocation::parse(args.iter().copied()),
@@ -314,6 +359,7 @@ mod tests {
                     Just("session".to_owned()),
                     Just("resolver".to_owned()),
                     Just("portal".to_owned()),
+                    Just("vault-client".to_owned()),
                     Just("--allow-reduced-isolation".to_owned()),
                     ".{0,12}",
                 ],

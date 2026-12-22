@@ -40,6 +40,11 @@
 //! - **Errors** ([`ConnectError`]) say what happened in the terms of the DESIGN's "unreachable"
 //!   screen: the name was not found, the resolver failed, or every address with its outcome
 //!   (refused, timed out, no route…) and how long it all took.
+//! - **Fixed addresses** ([`Broker::open_addresses`]): a destination whose addresses a rule of
+//!   its own fixes, such as `localhost` in a Vault address (`127.0.0.1` and `::1`, RFC 6761
+//!   section 6.3), is raced the same way without any lookup.
+//! - **Loopback listeners** ([`listen_loopback`]) for a browser to come back to at the end of an
+//!   OIDC sign-in, which the vault-client helper serves but may not open itself.
 //! - **The socket** ([`BrokeredSocket`]) is close-on-exec, blocking, with `TCP_NODELAY` and
 //!   keep-alive set for interactive sessions, and offers no way to read or write: the main
 //!   process parses nothing a server wrote.
@@ -66,6 +71,7 @@ mod eyeballs;
 #[doc(hidden)]
 pub mod fuzzing;
 pub mod helper;
+mod listen;
 mod resolve;
 mod socket;
 mod target;
@@ -79,6 +85,7 @@ pub use error::{
     AttemptFailure, ConnectError, FailedAttempt, Family, GaveUp, ResolveFailure, Unreachable,
 };
 pub use helper::{MAX_CONCURRENT_LOOKUPS, RESOLVER_HELPER_FD, ResolverHelper, run_resolver_helper};
+pub use listen::{ListenError, LoopbackHost, LoopbackListeners, listen_loopback};
 pub use resolve::MAX_ADDRESSES_PER_FAMILY;
 pub use socket::BrokeredSocket;
 pub use target::{

@@ -41,6 +41,8 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["sync", "time", "macros", "rt", "net"] }
 # The session bus: the single-instance name and the `org.freedesktop.Application` interface.
 zbus = { workspace = true, features = ["tokio", "proxy", "service"] }
+# Secrets read from or written to the Secret Service, wiped when dropped.
+zeroize = { workspace = true, features = ["alloc"] }
 
 [dev-dependencies]
 proptest = { workspace = true, features = ["std"] }

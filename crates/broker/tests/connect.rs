@@ -95,6 +95,10 @@ const SCENARIOS: &[common::Scenario] = &[
         "ports_and_hosts_are_validated_before_connecting",
         ports_and_hosts_are_validated_before_connecting,
     ),
+    (
+        "fixed_addresses_connect_without_any_lookup",
+        fixed_addresses_connect_without_any_lookup,
+    ),
     ("resolver_helper_cost", resolver_helper_cost),
 ];
 
@@ -433,6 +437,55 @@ fn write_file(path: &std::path::Path, bytes: &[u8], mode: u32) -> TestResult {
         .open(path)?
         .write_all(bytes)?;
     Ok(())
+}
+
+/// `localhost` of a Vault address: both loopback addresses, raced, with no lookup. The broker's
+/// resolver helper cannot even start, so any lookup would fail the connect.
+fn fixed_addresses_connect_without_any_lookup() -> TestResult {
+    let folder = private_folder("fixed-addresses")?;
+    let program = folder.join("not-a-program");
+    write_file(&program, b"not a program", 0o600)?;
+    let broker = Broker::new(
+        BrokerConfig::default(),
+        common::helper_from(&program, "honest")?,
+    )?;
+    std::fs::remove_dir_all(&folder)?;
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    let port = listener.local_addr()?.port();
+    let target = Target::parse("localhost", port)?;
+    let addresses = [
+        SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
+        SocketAddr::from((Ipv6Addr::LOCALHOST, port)),
+    ];
+    let connection = block_on(broker.open_addresses(SessionId(30), &target, &addresses))??;
+    ensure(connection.peer() == addresses[0], "peer")?;
+    ensure(connection.resolved_after().is_none(), "no resolution")?;
+    // ::1 is tried first (RFC 8305) and refused, as nothing listens there.
+    for attempt in connection.failed_attempts() {
+        ensure(
+            attempt.address == addresses[1] && attempt.failure == AttemptFailure::Refused,
+            format!("{attempt:?}"),
+        )?;
+    }
+    check_handed_out_socket(connection, &listener)?;
+
+    // Every address is checked as a resolved one is: an address that is not a host's is never
+    // tried, and an empty list connects nowhere.
+    let unreachable_list = unreachable(block_on(broker.open_addresses(
+        SessionId(30),
+        &target,
+        &[SocketAddr::from((Ipv4Addr::UNSPECIFIED, port))],
+    ))?)?;
+    ensure(
+        unreachable_list.common_failure() == Some(AttemptFailure::NotAHostAddress),
+        "unspecified address refused",
+    )?;
+    let empty = unreachable(block_on(broker.open_addresses(
+        SessionId(30),
+        &target,
+        &[],
+    ))?)?;
+    ensure(empty.tried().next().is_none(), "nothing tried")
 }
 
 fn a_helper_that_cannot_start_is_a_typed_error() -> TestResult {
