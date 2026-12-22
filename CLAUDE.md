@@ -133,7 +133,8 @@ them. Until they are written, no product code goes in.
   - **Tests**: containerised OpenSSH (several versions), Dropbear, xrdp, TigerVNC, x11vnc; hostile
     fake servers; a Windows Server evaluation VM under KVM for real RDP; fuzzing of every parser.
   - **Order**: M0 decisions and measurements (ARCHITECTURE with the threat model, library
-    evaluations in scratch, screens drawn for approval) → M1 skeleton (workspace, CI, window,
+    evaluations kept in `research/m0/` so every number can be reproduced, the approved screens
+    written into `docs/DESIGN.md`) → M1 skeleton (workspace, CI, window,
     confined worker and its IPC) → M2 connection tree, vault, imports (`ssh_config`,
     `.rdp`, Remmina, mRemoteNG, RDM) → M3 SSH terminal → M4 SFTP and tunnels → M5 RDP → M6 VNC →
     M7 quick connect, URL handlers, packages. Sources (local folders) and the credential-source

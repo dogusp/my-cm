@@ -10,3 +10,8 @@
 __pycache__/
 # Written by cxx-qt-build for the QML language server, with this machine's paths.
 .qmlls.ini
+
+# Research projects build on their own.
+research/**/target/
+research/**/results/raw/
+research/m0/toolkit/fonts/
