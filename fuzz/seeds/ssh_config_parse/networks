@@ -1,0 +1,10 @@
+Match localnetwork ::/0
+  User x
+Match localnetwork 2001:db8::/0
+  User y
+Match localnetwork 0/0,192.0.2.0/24
+  Port 2
+Host db
+  HostKeyAlgorithms +ssh-rsa
+  CASignatureAlgorithms -ssh-*,!x
+

@@ -1,0 +1,9 @@
+Match originalhost db tagged t1 sessiontype shell command ""
+  Tag t2
+Match all
+  Tag t1
+Match canonical localnetwork 192.0.2.0/24
+  ProxyCommand nc %h %p
+Host "quoted name" !x ?b*
+  RevokedHostKeys none
+

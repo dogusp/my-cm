@@ -1,0 +1,13 @@
+Include c*
+Include /etc/ssh/ssh_config.d/*.conf
+Host a
+  Include ${A}
+Host a b
+  User from-include
+Match final all
+  HostKeyAlias k-%h
+Match host db exec "test -f %d/x" !user root
+  Port 2
+Include ssh_config.d/*.conf
+Host *
+  UserKnownHostsFile ~/.ssh/known_hosts %d/kh_%h_%p_%r

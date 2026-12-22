@@ -443,9 +443,13 @@ are accepted as in OpenSSH. Bounds: known-hosts lines 64 KiB, files 64 MiB, key 
 256 principals, revocation lists 16 MiB; ssh_config files regular and at most 1 MiB, all files of one
 configuration at most 4 MiB together (counted before parsing), `Include` at most 16 deep and
 256 files, an `Include` path at most 4,096 bytes with components of at most 255, one pattern at
-most 65,536 directory entries looked at, one pass at most 16 MiB of configuration, at most
-10,000 host names listed, host names at most 1,024 bytes, at most 64 hosts resolved per lookup
-(16 hops, 8 levels), and a step budget for pattern matching; past any of them, a typed error.
+most 65,536 directory entries looked at and 1,024 paths held at once, one pass at most 16 MiB
+of configuration, at most 10,000 host names listed, host names at most 1,024 bytes, at most 64
+hosts resolved per lookup (16 hops, 8 levels), pattern matching at most 2^24 steps per lookup
+and 2^32 for all lookups of one configuration, walking at most 2^31 (lines plus one per 16
+bytes) for all of them; past any of them a typed error, and a configuration that ran out of
+either total fails every later lookup at once. Quoted values in errors are cut at 256
+characters.
 
 **`ssh_config` gets our own reader** (decided 2026-12-22), following OpenSSH 10.6's
 `readconf.c`: its tokeniser (`argv_split`), `Host` and every `Match` criterion with the active

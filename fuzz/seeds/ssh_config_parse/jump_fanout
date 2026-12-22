@@ -1,0 +1,24 @@
+Host n
+  ProxyJump none
+Host l0
+  ProxyJump n,l1,l1,l1,l1,l1,l1,l1,l1,l1,l1,l1,l1,l1,l1,l1
+Host l1
+  ProxyJump n,l2,l2,l2,l2,l2,l2,l2,l2,l2,l2,l2,l2,l2,l2,l2
+Host l2
+  ProxyJump n,l3,l3,l3,l3,l3,l3,l3,l3,l3,l3,l3,l3,l3,l3,l3
+Host l3
+  ProxyJump n,l4,l4,l4,l4,l4,l4,l4,l4,l4,l4,l4,l4,l4,l4,l4
+Host l4
+  ProxyJump n,l5,l5,l5,l5,l5,l5,l5,l5,l5,l5,l5,l5,l5,l5,l5
+Host l5
+  ProxyJump n,l6,l6,l6,l6,l6,l6,l6,l6,l6,l6,l6,l6,l6,l6,l6
+Host l6
+  ProxyJump n,l7,l7,l7,l7,l7,l7,l7,l7,l7,l7,l7,l7,l7,l7,l7
+Host l7
+  ProxyJump n,l8,l8,l8,l8,l8,l8,l8,l8,l8,l8,l8,l8,l8,l8,l8
+Host db
+  ProxyJump b,i
+Host i
+  ProxyJump i
+  ProxyCommand x
+

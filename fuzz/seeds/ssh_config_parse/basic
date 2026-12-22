@@ -1,0 +1,7 @@
+Host db
+  HostName db1.example.org
+  User deploy
+  Port 2222
+  ProxyJump op@bastion.example.org:2200
+Host *
+  IdentityFile ~/.ssh/id_ed25519

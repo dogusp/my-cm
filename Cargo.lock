@@ -1259,6 +1259,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "my-cm-ssh-config"
+version = "0.1.0"
+dependencies = [
+ "my-cm-hostkeys",
+ "my-cm-ssh-config",
+ "proptest",
+ "rustix",
+ "sha1",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "my-cm-terminal"
 version = "0.1.0"
 dependencies = [

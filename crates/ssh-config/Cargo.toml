@@ -1,0 +1,38 @@
+[package]
+name = "my-cm-ssh-config"
+description = "OpenSSH ssh_config resolution for my-cm's connection editor, quick connect and import"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Exposes reading the user's own configuration from any file provider to this crate's tests and
+# the cargo-fuzz targets in `fuzz/` (`my_cm_ssh_config::fuzzing`, hidden from the
+# documentation); never enabled by the application, so a configuration it did not read from the
+# user's own files is always handled as someone else's.
+fuzzing = []
+
+[dependencies]
+# `canonical_host_name`: host names normalised exactly as `ssh` does before using them, the
+# same function the known-hosts check uses, so both agree on the name.
+my-cm-hostkeys = { path = "../hostkeys" }
+# The local host name (`%l`, `%L`) and user id (`%i`) for token expansion; `fs` to open
+# configuration files without blocking and check them on the descriptor, and their owner and
+# mode as OpenSSH does for the user's configuration.
+rustix = { workspace = true, features = ["std", "process", "system", "fs"] }
+# `%C`: the SHA-1 of `%l%h%p%r%j`, in hex, as OpenSSH computes it.
+sha1.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# This crate itself with `fuzzing`, for the integration tests that serve the user's own files
+# from memory.
+my-cm-ssh-config = { path = ".", features = ["fuzzing"] }
+proptest = { workspace = true, features = ["std"] }
+tempfile.workspace = true

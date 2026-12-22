@@ -790,6 +790,7 @@ dependencies = [
  "my-cm-hostkeys",
  "my-cm-ipc",
  "my-cm-sources",
+ "my-cm-ssh-config",
  "my-cm-terminal",
  "my-cm-terminal-wire",
  "my-cm-vault",
@@ -854,6 +855,16 @@ dependencies = [
  "tokio",
  "toml_edit",
  "tracing",
+]
+
+[[package]]
+name = "my-cm-ssh-config"
+version = "0.1.0"
+dependencies = [
+ "my-cm-hostkeys",
+ "rustix",
+ "sha1",
+ "thiserror",
 ]
 
 [[package]]

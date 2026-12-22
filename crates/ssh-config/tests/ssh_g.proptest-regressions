@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc af5014a313dd969af6e8456c4b3ad448fc8b6fb07af46034a056e7dbc7b6af43 # shrinks to tree = [["Include @DIR@/inc1"], ["  ProxyJump=\"j1.example.org\" # note"], ["  REVOKEDHOSTKEYS  \"/r/%n\" # note", "Include @DIR@/inc3", "MATCH final", "  STRICTHOSTKEYCHECKING = \"accept-new\" # note", "  tag = \"t1\""], ["HOST !a", "Include @DIR@/missing*", "  proxyjump\top@j2.example.org:2200,j3.example.org", "  IdentityFile=~/.ssh/id_x"]]
