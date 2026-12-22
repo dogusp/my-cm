@@ -86,9 +86,13 @@ jobs:
           TOOLCHAIN: ${{ matrix.toolchain }}
         run: |
           useradd --create-home builder
-          install -d -o builder -g builder "$CARGO_HOME" "$RUSTUP_HOME"
+          install -d -o builder -g builder "$CARGO_HOME" "$RUSTUP_HOME" /home/builder/target
           chown -R builder:builder "$GITHUB_WORKSPACE"
           echo "$CARGO_HOME/bin" >>"$GITHUB_PATH"
+          # Build outside the checkout: its parent folder belongs to the runner's user, and a
+          # worker program in a folder another user could change is refused (WorkerProgram,
+          # ARCHITECTURE 2.2). Under builder's home every folder above is root's or builder's.
+          echo "CARGO_TARGET_DIR=/home/builder/target" >>"$GITHUB_ENV"
           if [[ "$TOOLCHAIN" == msrv ]]; then
             msrv="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)"
             if [[ -z "$msrv" ]]; then
@@ -115,10 +119,13 @@ jobs:
         with:
           key: ${{ matrix.toolchain }}
           cmd-format: setpriv --reuid=builder --regid=builder --init-groups env HOME=/home/builder {0}
+          # The build is in builder's home (see "Create the unprivileged user"), not the checkout.
+          cache-targets: false
+          cache-directories: /home/builder/target
 
       - name: Give the restored cache to the unprivileged user
         shell: bash
-        run: chown -R builder:builder "$GITHUB_WORKSPACE" "$CARGO_HOME"
+        run: chown -R builder:builder "$GITHUB_WORKSPACE" "$CARGO_HOME" /home/builder/target
 
       - name: Show the toolchain and what the kernel offers the sandbox
         run: |
@@ -153,8 +160,8 @@ jobs:
         # my-cm-test-worker carries a marker string; the release my-cm-worker must not.
         run: |
           cargo build --locked --release -p my-cm-worker --all-targets
-          grep -aqF 'misbehaves on purpose; never ship' target/release/my-cm-test-worker
-          if grep -aqF 'misbehaves on purpose; never ship' target/release/my-cm-worker; then
+          grep -aqF 'misbehaves on purpose; never ship' "$CARGO_TARGET_DIR/release/my-cm-test-worker"
+          if grep -aqF 'misbehaves on purpose; never ship' "$CARGO_TARGET_DIR/release/my-cm-worker"; then
             echo "::error::the release my-cm-worker contains the test worker's behaviour"
             exit 1
           fi

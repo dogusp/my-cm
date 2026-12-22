@@ -986,7 +986,17 @@ mod tests {
                 }
                 Step::MainRelease(b) => {
                     if let Some(frame) = frames[usize::from(b)].take() {
-                        main.release(frame).map_err(fail)?;
+                        let released = main.release(frame);
+                        if model.stopped {
+                            // A worker that stopped gets nothing more; the frame is dropped.
+                            prop_assert!(
+                                matches!(released, Err(Error::NotRunning { .. })),
+                                "a release after the worker stopped gave {:?}",
+                                released
+                            );
+                        } else {
+                            released.map_err(fail)?;
+                        }
                         model.held[usize::from(b)] = false;
                     }
                     continue;
