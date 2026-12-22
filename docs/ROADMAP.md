@@ -33,13 +33,13 @@ The workspace of `docs/ARCHITECTURE.md` section 8, building and tested in CI:
   rule (a forbidden call kills the worker; a file outside the allowed folder cannot be opened);
 - the IPC crate with fuzz targets both ways, sealed shared memory, fd passing;
 - the broker opening sockets for a worker;
-- CI on GitHub Actions: fmt, clippy, tests, `cargo-deny`, `cargo-audit`, fuzz smoke runs;
+- CI on GitHub Actions: fmt, clippy, tests, `cargo-deny` (licences, RustSec advisories daily, sources), fuzz smoke runs;
 - the single-instance D-Bus name and the `.desktop` file.
 
 **Done when** an empty my-cm window opens on KDE and GNOME (Wayland and X11), a test worker runs
 confined, and CI is green.
 
-## M2: connections, vault, imports
+## M2: connections, vault, imports (core crates started 2026-12-22, in parallel with M1)
 
 - Sources: the default folder, adding and moving sources, TOML format with `format = 1`, atomic
   writes, inotify and polling, offline sources, conflicts (DESIGN `conflict.png`).
@@ -89,6 +89,53 @@ confined, and CI is green.
 - Packaging (Flatpak, `.rpm`, `.deb`: decided with the owner), the changelog, third-party
   licences; release preparation stops before tagging (CLAUDE.md: the owner says when).
 
+## Small review findings, closed together before the first release
+
+Findings that are neither credential, security, data-loss nor crash problems wait here
+(CLAUDE.md, "Test what changed, once"); each names the file it concerns.
+
+**`crates/platform`**
+- [ ] Check the credentials of the owner's unique name and send to that name, so the check and
+  the call cannot reach different processes (`instance.rs`, `claim` / `forward`).
+- [ ] After the last wait for a quitting owner, try to own the name once more instead of ending
+  in `Unsettled`.
+- [ ] `Primary::release`: mark it released only after the name and the interface are gone, so a
+  cancelled release loses nothing.
+- [ ] A claim on the same connection right after dropping a `Primary` can report
+  `AlreadyClaimed` until the old interface is removed.
+- [ ] A closed bus while waiting for a new owner is reported as `Unsettled`; report it as a bus
+  error.
+- [ ] `InstanceError::Bus` prints its source in `Display` and as `source()`; a chain printer
+  shows it twice.
+- [ ] Document that the worst case of `claim` is about six forward timeouts, or put one deadline
+  around it.
+- [ ] Document the mixed Flatpak and host install (the bus reports the proxy's process).
+- [ ] Tests: owner gone at the re-check; `StillQuitting`; dropping a `Primary` outside a runtime.
+
+**`crates/ipc`**
+- [ ] `AsyncWorkerEndpoint::present` is not cancel safe (a dropped future leaves the buffer held
+  and loses its damage): undo on drop, or document that a cancelled present ends the session.
+- [ ] `AsyncMainEndpoint::release`, `ping`, `send_socket`: say that any error ends the session
+  (state changes before the send).
+- [ ] `FrameSender::resize` and `released`: allocate first, then change the slots; take the
+  target's geometry from the slot's buffer.
+- [ ] Map `ECONNREFUSED` and `ENOTCONN` on send to `Closed` (older kernels) and document that the
+  caller drains `recv` after a send returned `Closed`; check the kernel history since 5.11.
+- [ ] A connection reset between the broker's connect and the worker's check is reported as a
+  refused descriptor; the worker's session code reports it as a connection error.
+- [ ] Docs: at most two buffers mapped plus the interface's own clones.
+- [ ] Tests: send-side `ECONNRESET`; an empty last packet then close; async empty packets; an
+  `O_PATH` buffer; count the mapped framebuffers in `/proc/self/maps`.
+- [ ] `child_process` harness: accept `--skip=word` as well as `--skip word`.
+
+**`crates/core` (to do when the core uses sources)**
+- [ ] Jumps name a connection id "in any source", but ids are unique only within a source: decide
+  how a jump names its source, and put the resolved (source, id) into the powers digest.
+- [ ] The credential-to-host binding (ARCHITECTURE 10.3) also covers the RDP gateway host, which
+  receives the connection's credential by default.
+- [ ] Pass the user's "allow reduced isolation" setting to the resolver helper too, so names
+  still resolve below Landlock ABI 4 when the user allowed it (today the helper refuses there).
+
 ## Things the owner has to do by hand
 
 Collected here so they can be done together at the end of a milestone.
@@ -98,6 +145,7 @@ Collected here so they can be done together at the end of a milestone.
 | M0 (optional) | Look at vttest's screens on a real terminal (`research/m0/terminal/third_party/vttest/vttest`) | the measurements compared them as text only |
 | M0 | Run the checklists marked "needs the owner" in `research/m0/toolkit/*/RESULTS.md` (keyboard grab, Orca, Chinese input) | they need a person at the desktop |
 | M0 | Look at the desktop's accessibility bus with Claude: on 2026-12-22 it refused connections (`/run/user/1000/at-spi/bus_0`, three bus launchers running); the automated tests use a private bus instead | Orca needs the desktop's bus |
-| M1 | Create the public GitHub repository and allow the first push | CI runs there |
+| M1 (done 2026-12-22) | Create the public GitHub repository and allow the first push | CI runs there |
 | M5 | Download the Windows Server 2025 evaluation ISO and accept its licence, then follow `research/m0/protocols/RESULTS.md` section 4.1 (libvirt is already installed on this machine) | Kerberos, AVC444, auto-reconnect, RD Gateway and real Windows behaviour |
+| M3 | Say yes or no to sending the `vte` split-character fix upstream (an issue and a one-line pull request to alacritty/vte from the owner's GitHub account; ARCHITECTURE 4.4) | the hold-back in our filter goes away once a fixed `vte` is released |
 | M3 | With a FIDO2 security key: make `ed25519-sk` and `ecdsa-sk` keys and let the SSH probe sign with them (each needs a touch) | FIDO keys through ssh-agent |

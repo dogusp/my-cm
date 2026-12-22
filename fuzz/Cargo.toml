@@ -16,6 +16,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4.13"
 my-cm-ipc = { path = "../crates/ipc" }
+my-cm-sources = { path = "../crates/sources" }
 
 [[bin]]
 name = "ipc_to_worker"
@@ -27,6 +28,13 @@ bench = false
 [[bin]]
 name = "ipc_from_worker"
 path = "fuzz_targets/ipc_from_worker.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "source_file"
+path = "fuzz_targets/source_file.rs"
 test = false
 doc = false
 bench = false

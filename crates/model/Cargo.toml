@@ -1,0 +1,28 @@
+[package]
+name = "my-cm-model"
+description = "Connections and folders of my-cm: types and validation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# Proptest strategies that produce valid connections and folders, for the tests of crates that
+# store or move them (crates/sources). Never enabled in a build that ships.
+proptest = ["dep:proptest"]
+
+[dependencies]
+# BLAKE2b-256 for the digest of a connection's powers (src/powers.rs), as crates/sources
+# uses it for file revisions.
+blake2.workspace = true
+proptest = { workspace = true, features = ["std"], optional = true }
+thiserror.workspace = true
+uuid = { workspace = true, features = ["std", "v7"] }
+
+[dev-dependencies]
+proptest = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

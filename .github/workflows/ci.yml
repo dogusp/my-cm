@@ -60,6 +60,7 @@ jobs:
     steps:
       - name: Install the build dependencies
         # python3-dbus: the platform tests' foreign name owner is a small dbus-python script.
+        # openssh-clients: the hostkeys and ssh-config tests compare with ssh-keygen and ssh -G.
         # lld: qt-build-utils (cxx-qt) asks for `-fuse-ld=lld` when lld is installed, as on the
         # development machine, and otherwise warns that GNU ld.bfd "will likely fail"; with it
         # the build script takes the same path in CI as at home.
@@ -68,9 +69,9 @@ jobs:
           dnf -y --setopt=install_weak_deps=False install \
             git tar gzip zstd findutils util-linux shadow-utils python3 \
             gcc gcc-c++ lld rustup \
-            qt6-qtbase-devel qt6-qtdeclarative-devel libxcb-devel \
-            mesa-dri-drivers dbus-daemon python3-dbus
-          rpm -q qt6-qtbase-devel qt6-qtdeclarative-devel
+            qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel libxcb-devel \
+            mesa-dri-drivers dbus-daemon python3-dbus openssh-clients
+          rpm -q qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel
 
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -277,7 +278,14 @@ jobs:
             echo "::group::$target"
             # The prebuilt cargo-fuzz is a musl binary and defaults to its own target triple,
             # which cannot take a sanitizer; the targets are built for the runner's glibc.
-            cargo fuzz run --target x86_64-unknown-linux-gnu "$target" -- -max_total_time="$FUZZ_SECONDS"
+            # Tracked seeds (fuzz/seeds/<target>) and a dictionary (fuzz/dicts/<target>.dict) are
+            # used when a target has them; corpus/ is the run's own, untracked.
+            corpora=("corpus/$target")
+            mkdir -p "corpus/$target"
+            if [[ -d "seeds/$target" ]]; then corpora+=("seeds/$target"); fi
+            options=(-max_total_time="$FUZZ_SECONDS")
+            if [[ -f "dicts/$target.dict" ]]; then options+=(-dict="dicts/$target.dict"); fi
+            cargo fuzz run --target x86_64-unknown-linux-gnu "$target" "${corpora[@]}" -- "${options[@]}"
             echo "::endgroup::"
           done
 

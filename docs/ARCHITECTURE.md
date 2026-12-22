@@ -48,13 +48,30 @@ system. What it does parse:
   memory-safe parser (`toml`), size-limited, fuzzed, and shown as plain text (DESIGN principle 7);
 - **messages from workers**, which are treated as hostile (a worker may be compromised by its
   server): a bounded, versioned decoder, fuzzed (section 4).
+- **one structure a server wrote: its SSH host key or host certificate**, forwarded by the worker,
+  because trusting it means checking it against the user's known hosts and certificate
+  authorities, which a confined worker must not hold (2026-12-22). It is decoded by `ssh-key`
+  under fixed bounds (32 KiB, 256 principals), the CA signature verified over the exact bytes
+  received, and fuzzed (`ssh_cert_parse`).
 
-It disables core dumps and ptrace attachment (`PR_SET_DUMPABLE` 0) while the vault is unlocked, and
-keeps secrets in zeroising types (`zeroize`, `secrecy`).
+It disables core dumps and ptrace attachment (`PR_SET_DUMPABLE` 0) **at start, before it reads any
+secret, and never turns them back on**: a tracer that attached while a process was dumpable, or a
+`/proc/<pid>/mem` descriptor opened then, keeps its access after dumpable is cleared (shown by the
+review of `crates/sandbox`). It keeps secrets in zeroising types (`zeroize`, `secrecy`).
+
+The first thing `main` does (`app/src/process.rs`), before any thread starts or any argument is
+read: `PR_SET_DUMPABLE` 0 and `RLIMIT_CORE` 0/0 (my-cm does not start if either fails), then the
+soft `RLIMIT_NOFILE` is raised to the hard limit (a source folder tree and many sessions need
+descriptors; every worker sets its own lower limit). The launcher's activation token
+(`XDG_ACTIVATION_TOKEN`, `DESKTOP_STARTUP_ID`) is read and removed from the environment while the
+process still has one thread, and the environment is never written after that. SIGTERM and
+SIGINT take the same path as closing the window, so the single-instance name is released and
+the vault locked the same way; a signal that arrives before the window exists ends my-cm without
+opening it.
 
 ### 2.2 Session workers
 
-One process per session (`my-cm-worker`, a separate executable started with `posix_spawn`/`exec`, so
+One process per session (`my-cm-worker`, a separate executable started with `clone3` and `execve`, so
 it gets a fresh address space and ASLR layout, never a `fork` of the main process). A worker runs
 the protocol (SSH with its terminal, SFTP and tunnels; RDP; VNC), decodes everything the server
 sends and produces only: terminal grids and damage, framebuffer damage in shared memory, file
@@ -64,7 +81,8 @@ It is confined **before it reads a single byte from the network**:
 
 - `no_new_privs`, all capabilities dropped, `PR_SET_DUMPABLE` 0, core dumps off, every fd closed
   except the ones it was given (`close_range`);
-- **Landlock** (ABI ≥ 4 required, newer used when present): no file system access at all, except
+- **Landlock** (newer ABIs used when present; ABI 4 is the full wall on its own, older ABIs only
+  together with the namespaces below): no file system access at all, except
   a folder the user explicitly shared with the session (RDP drive redirection, an SFTP download
   target), handed over as a directory fd and allowed by path; no TCP bind or connect; abstract
   Unix sockets and signals scoped (ABI 6);
@@ -72,8 +90,8 @@ It is confined **before it reads a single byte from the network**:
   of new paths outside Landlock's rules, `ptrace`, `process_vm_*`, `execve`, `mount`, `bpf`,
   `userfaultfd`, `io_uring`, keyring calls; violations kill the process (`SECCOMP_RET_KILL_PROCESS`)
   and the main process reports "the session was stopped by its sandbox";
-- where unprivileged user namespaces are available (not inside Flatpak): new user, mount, PID, IPC
-  and network namespaces with no interfaces, as a second wall.
+- where unprivileged user namespaces are available (not inside Flatpak): new user, mount, IPC,
+  UTS, cgroup and network namespaces (no interfaces) and an empty root, as a second wall.
 
 A worker **opens no connections of its own**. The broker in the main process resolves the name,
 connects (directly, through an HTTP/SOCKS proxy, or to the RD Gateway) and hands the connected
@@ -82,7 +100,119 @@ Listening sockets for local tunnels are opened by the broker and passed in; conn
 tunnel needs to make on this computer are opened by the broker on request, only to the targets
 the user configured for that connection.
 
-If the kernel offers neither Landlock nor user namespaces, sessions do not start and Settings →
+**The broker** (`crates/broker`, 2026-12-22) connects by Happy Eyeballs v2 (RFC 8305): AAAA and
+A looked up in parallel through the system resolver (`getaddrinfo`, so `/etc/hosts`, nsswitch and
+systemd-resolved apply), each family in its own short-lived resolver helper process (section 2.3),
+at most 16 lookups at a time, the helper killed when the lookup is cancelled or times out (no
+`AI_ADDRCONFIG`, which breaks `localhost` on machines without a global
+address), a 50 ms resolution delay, IPv6 first with the families interleaved, a 250 ms delay
+between attempts. Timeouts: 10 s to resolve, 15 s to connect (the DESIGN's "timed out after
+15 s"). At most 16 addresses per family; addresses that are not one host (`0.0.0.0`, `::`,
+multicast, broadcast: how DNS blockers answer) are never connected to. Host names are checked
+before resolving: dotted-quad IPv4 only (shorthands such as `127.1` that the C library would read
+as addresses are refused), IPv6 with a zone only where a zone means something (link-local, and
+required there), IPv4-mapped answers treated as the IPv4 address they carry, the deprecated
+IPv4-compatible form refused, names by RFC 1035/1123 (compared case-insensitively, without a final
+dot), internationalised
+names in their `xn--` form. The socket handed over is close-on-exec, blocking, `TCP_NODELAY`,
+IPv6 sockets `IPV6_V6ONLY`, with keep-alive (60 s idle, 15 s interval, 4 probes) and `TCP_USER_TIMEOUT` 120 s, so a vanished
+server is noticed in two minutes whether the session is idle or sending. The broker's socket type
+cannot be read or written: the main process never touches server data. The error says what
+was tried, per address: refused, timed out, no route, name not found, and how long it waited.
+
+How it is built (`crates/sandbox`, 2026-12-22):
+
+- **Spawning**: the main process starts the worker with `clone3` (`CLONE_PIDFD |
+  CLONE_CLEAR_SIGHAND`) and `execve`; between the two the child only makes system calls on
+  prepared data (no allocation), clears signal handlers and masks, closes every descriptor it is
+  not given, sets `no_new_privs` and runs the worker with only the environment it was given. The
+  pidfd rules out PID reuse.
+- **Not dumpable first, namespaces after.** The worker clears `PR_SET_DUMPABLE` before anything
+  else and refuses to go on if it is already being traced (`TracerPid`). A user namespace created
+  before `execve` would make the namespace the owner of the worker's memory, and one created while
+  the worker is still dumpable opens a window in which Yama lets any program of the user attach;
+  an attachment, or a `/proc/<pid>/mem` descriptor opened in that window, survives the later
+  `PR_SET_DUMPABLE` 0. Both were found by the security reviews and proven (30 of 30 workers
+  seized in the second case), and the tests now attach from an unrelated process during
+  confinement and after it and must always be refused.
+- **Namespaces inside the worker**: one `unshare` of the user namespace, then a short-lived child
+  of the still single-threaded worker writes `setgroups deny` and identity ID maps for the shared
+  namespace (a non-dumpable process cannot write its own maps) and exits; then mount, IPC,
+  network, UTS and cgroup namespaces. No PID namespace: a worker can neither fork, signal others
+  nor read `/proc`, and PID 1 would change how it dies. The worker uses the namespace's
+  capabilities once: host name `my-cm`, a new `tmpfs` root holding only the allowed folders, each
+  bound in (`open_tree` with `AT_RECURSIVE`, checked to be the same directory,
+  `nosuid,nodev,noexec`, read-only when the folder is) at `/0`, `/1`…, `pivot_root`, the old root
+  detached, the root made read-only, and the folders reopened from inside, so `..` ends at the
+  empty root. Then it drops every capability, the bounding set included.
+- **Order inside the worker**: one thread only, not dumpable and no core dumps, not traced,
+  folders are directories (any other kept directory descriptor is refused), close every other
+  descriptor, namespaces, `no_new_privs`, `RLIMIT_NOFILE` 128 (it also caps descriptors in flight
+  through `SCM_RIGHTS`), the isolation decision, capability drop, Landlock (best effort up to ABI
+  10), seccomp last. A failed namespace step is recorded, not fatal. **Full** isolation needs a
+  file-system wall (Landlock, or the empty root with every folder bound) and a network wall
+  (Landlock ABI 4, or the empty network namespace); otherwise the session is Reduced and starts
+  only if the user allowed that. The rule is one pure function (`Walls::from_facts`); the worker
+  reports facts (Landlock ABI, which namespace steps succeeded), never a verdict, and the main
+  process applies the same function to them, so the two sides cannot disagree.
+- **Folders are allowed by directory descriptor**, not by path, so they stay reachable after
+  `pivot_root`. Read-only is read file and read folder; read-write adds writing, creating,
+  removing and renaming files; never executing, symlinks, device nodes, fifos or sockets.
+- **seccomp** is two filters stacked: a compatibility filter (`clone3` and `openat2` answer
+  `ENOSYS` so the C library falls back to calls whose arguments can be checked; `openat` answers
+  `EACCES` when no folder is allowed) and the allow-list, default `KILL_PROCESS`, with argument
+  filters: `clone` only with thread flags, **no `PROT_EXEC` at all** (all code is mapped before
+  confinement), `memfd_create` without `MFD_EXEC` or `MFD_HUGETLB`, `fallocate` only with mode 0,
+  `madvise` except `MADV_REMOVE`, no file created with an execute, setuid or setgid bit
+  (`openat` with `O_CREAT`/`O_TMPFILE`, `fchmod`), `futex` only wait and wake (no PI or requeue),
+  `getsockopt`/`setsockopt` only for listed (level, option) pairs, short allow-lists for `fcntl`,
+  `ioctl` and `prctl`, signals only to the worker itself, `prlimit` read-only, `sendto` without
+  an address. A golden test fixes the allow-list and each rule's conditions per architecture
+(x86_64 run in CI, aarch64 built in CI). Extra
+  calls a session kind needs come as typed groups (folder files, accepting connections, socket
+  options), never as hand-edited lists.
+- `sendmsg` is not filtered, so a worker could address datagrams anywhere on a UDP socket: the
+  broker never hands a worker a UDP socket unless Landlock ABI 10 (UDP rules) is enforced.
+- An empty root alone would not be a wall for a folder: a directory descriptor opened before
+  `pivot_root` still reaches its parents through `..` (found by the security review). That is why
+  folders are bound into the new root and reopened from inside; the tests walk `..` with
+  Landlock deliberately off and end at the empty root.
+- `PR_SET_PDEATHSIG` is not used (it fires when the spawning thread exits); a worker exits when
+  its IPC channel closes. Minimum kernel: 5.11 to spawn a worker at all (`CLONE_CLEAR_SIGHAND`,
+  `CLOSE_RANGE_CLOEXEC`), 5.12 for the namespace wall (`mount_setattr`), 6.7 for Landlock ABI 4.
+
+**The life of a worker** (`crates/worker`, `crates/core`, 2026-12-22). The main process finds
+`my-cm-worker` by its own absolute path (`/proc/self/exe`), never through `PATH`: a directory
+set by the packager at build time, next to the `my-cm` binary, then `../libexec/my-cm/`. It opens
+the file once at start (`O_PATH`), checks that it and every folder above it are owned by root or
+the user and writable by no one else (as OpenSSH's `StrictModes`), and starts every worker from
+that descriptor (`execveat`): a program swapped or updated later is never run by this my-cm. The
+session manager in `core` spawns it with an empty environment and only its IPC channel
+(descriptor 3), the role on its command line (`session`, or `resolver` for the resolver helper
+of 2.3, which shares the executable). The worker's first acts are `PR_SET_DUMPABLE` 0 and
+`RLIMIT_CORE` 0; then it reads its role, and a bad role or argument ends it before it touches
+descriptor 3. It reads nothing but the handshake before it confines itself, then reports `Ready`
+with facts, not a verdict: the Landlock ABI enforced, whether seccomp is on, and which namespace
+steps succeeded (with the failing step and errno). The core decides with the same
+`Walls::from_facts` (no seccomp, or Reduced when the user did not allow it, ends the session),
+then checks the kernel's own view in `/proc/<pid>/status` (`Seccomp 2`, `NoNewPrivs 1`,
+`TracerPid 0`) and ends a worker whose report disagrees; the result is the isolation shown in the
+session header. No socket or credential is sent to a worker before `Ready`. Unless the user
+allowed reduced isolation, a probe runs first and no process starts on a kernel that cannot give
+full isolation. Timeouts: 5 s for the handshake and for `Ready`; a ping every 10 s, answered
+within 10 s or the worker is killed; on close, 2 s to end by itself, then `SIGKILL` through the
+pidfd; a timeout may not exceed one hour. The worker runs one current-thread runtime (confinement needs one thread; RDP's codecs may
+revisit this) and exits when its channel closes. A panic sends a `Fatal` report naming only the
+place, never the message, and ends with exit 101. Exits are classified for the interface: ended,
+failed (with its code), stopped by its sandbox (`SIGSYS`), crashed (any other signal, including
+a `SIGKILL` my-cm did not send, such as the OOM killer's), killed by my-cm. Test-only behaviours
+(a forbidden call, a hang, a panic, a lying report) live in a separate program,
+`my-cm-test-worker`, built only for the tests; the shipped `my-cm-worker` has no test role with
+any features, and CI checks the release binary for the test program's marker string.
+
+If the kernel cannot give both walls (for example neither Landlock ABI 4 nor user namespaces, or
+a folder that could be bound into the empty root only with Landlock missing), sessions do not
+start and Settings →
 Security says why; the user can allow reduced isolation (seccomp alone) explicitly, and every
 session window then says so in its header.
 
@@ -93,6 +223,21 @@ Short-lived confined processes with the same sandbox, for the other untrusted pa
 - **import**: reads `~/.ssh/config`, `.rdp` files, Remmina, mRemoteNG and Remote Desktop Manager
   exports, CSV (file fds from the file chooser portal), returns validated connection records;
   secrets found in them go straight to the vault through the main process;
+- **resolver** (2026-12-22): turns a host name into addresses with the system resolver
+  (`getaddrinfo`), so DNS replies and the NSS modules of `nsswitch.conf` are parsed and loaded
+  outside the main process; glibc's resolver has had exploitable bugs (CVE-2015-7547). It needs
+  the network for DNS, so it gets no namespaces; instead it loads the NSS modules named on the
+  `hosts:` line of `nsswitch.conf` before confining itself, then Landlock allows only reading the
+  resolver's files (`/etc/hosts`, `nsswitch.conf`, `resolv.conf`, `host.conf`, `gai.conf`,
+  `mdns.allow`), connecting to the Unix sockets of systemd-resolved, nscd and Avahi (ABI 9;
+  below it, Unix sockets are refused and glibc falls back to DNS), TCP and UDP to port 53 (and
+  UDP to port 0, which glibc uses to sort addresses), and seccomp allows only the socket families
+  and types a lookup uses (`NETLINK_ROUTE` the only netlink). It cannot limit which server's port
+  53 is reached, nor UDP below ABI 10; below Landlock ABI 4 the helper refuses to run unless the
+  user allowed reduced isolation. One lookup per family, at most 16 addresses each, at most 16
+  helpers at a time, killed and reaped when the lookup is cancelled or times out. An NSS module
+  outside the ones tested (sss, winbind, libvirt) may need calls the filter refuses; the lookup
+  then fails and says so;
 - **vault-client**: talks to HashiCorp Vault / OpenBao over HTTPS (socket from the broker, TLS
   in the helper), parses its JSON. It receives the Vault token for one request through a one-shot
   fd and returns the one secret or certificate asked for; it keeps nothing between requests.
@@ -102,13 +247,16 @@ Short-lived confined processes with the same sandbox, for the other untrusted pa
 - A `socketpair(AF_UNIX, SOCK_SEQPACKET)` per worker; one message per packet, at most 64 KiB, so a
   message boundary can never be lost or forged. Bulk data never goes through messages.
 - Encoding: `serde` + `postcard`, one `enum` per direction, with a protocol version checked in the
-  first message. Every variable-length field has a stated maximum, enforced while decoding.
+  first message (version 2 since 2026-12-22: `Ready` carries the namespace facts). Every variable-length field has a stated maximum, enforced while decoding.
   Decoders are fuzzed (`cargo fuzz`) in both directions.
 - File descriptors (sockets, shared-memory buffers, credentials, folders) travel with
   `SCM_RIGHTS` and are checked on arrival (type, flags, seals, size).
 - **Framebuffers**: a `memfd` created by the worker, sized for the remote screen, sealed against
   shrinking and growing (`F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL`) before it is sent, so the
-  main process can map it without the risk of `SIGBUS`. Two buffers per session; the worker
+  main process can map it without a shrink raising `SIGBUS`; the worker allocates every page
+  before sealing, the main process refuses a buffer with fewer allocated bytes than its size, and
+  the worker's seccomp filter allows `fallocate` only with mode 0 (no `PUNCH_HOLE`, no
+  `KEEP_SIZE` blocks past the end) and denies `madvise(MADV_REMOVE)`. Two buffers per session; the worker
   writes into the one the main process released and sends its damage rectangles; the main process
   uploads only those rectangles to the GPU, then releases it. A resize sends new buffers.
 - **Terminal grids**: the worker sends changed rows (cells with text, attributes and colours) in
@@ -116,6 +264,22 @@ Short-lived confined processes with the same sandbox, for the other untrusted pa
   by range.
 - Back-pressure: a worker that produces faster than the window draws drops intermediate frames,
   never queues them without bound.
+- **Limits** (`crates/ipc`, 2026-12-22): 64 KiB per packet, 4 fds per packet and exactly the
+  number each message type carries, 2 framebuffers per session, 256 damage rectangles per
+  message, sides of 1 to 16,384 pixels and at most 256 MiB per buffer, 1,024 bytes of text in a
+  worker's fatal report. Bounded strings and lists refuse a stated length above their limit
+  before allocating, and allocate once; decoding refuses trailing bytes.
+- **The hello is frozen**: message 0 in both directions is "index 0, then a varint version" and is
+  read by a prefix decoder that ignores anything appended, so two different builds always report
+  a version mismatch, never a decode error.
+- **Arriving buffers** are checked in this order: a regular file, on tmpfs (a hugetlb memfd can
+  still raise `SIGBUS`), the three seals present, then the size (after the seals, so it cannot
+  change); only then mapped read-only. Pixels are `XRGB8888` (Qt `Format_RGB32`), rows packed.
+  Pixels are copied out through raw pointers, never through a reference into memory another
+  process writes.
+- **No `SO_PEERCRED`**: on a socketpair it names the pair's creator at both ends, so it proves
+  nothing; the channel is trusted because it is an unnamed pair whose ends only the two processes
+  hold.
 
 ### 2.5 Credentials in use
 
@@ -178,7 +342,11 @@ with test vectors in M2; the decisions:
 - **Key hierarchy**: a random 256-bit vault key encrypts the contents. It is stored wrapped by one
   or more key-encryption keys: one derived from the master password with **Argon2id**, one random
   key kept in the Secret Service for "unlock automatically when I log in", later one from a FIDO2
-  authenticator (`hmac-secret`). Changing the password rewraps the vault key only.
+  authenticator (`hmac-secret`). **Changing the password also replaces the vault key** (and the
+  key in the Secret Service), 2026-12-22: rewrapping only would let any older copy of the file
+  (a backup, a damaged copy kept after a recovery, a home-folder backup elsewhere) still yield the
+  current vault key with the old password, which the vault review proved. Every save rewrites the
+  whole file anyway, so the new key costs nothing. The detailed format is `docs/VAULT-FORMAT.md`.
 - **Argon2id** (RFC 9106), version 0x13, 4 lanes, 16-byte random salt, 32-byte output. Default
   cost **256 MiB, 3 passes**; never below RFC 9106's second recommendation (64 MiB, 3 passes),
   which is used only when the machine cannot spare the memory. The parameters are stored in the
@@ -224,11 +392,26 @@ What we add, measured as necessary:
 - Fuzz targets for russh's packet and key parsing (upstream has none), offered upstream with the
   `known_hosts` matcher and default-deny channels.
 
+Built in `crates/hostkeys` (main process, no network code, no russh) and `crates/ssh-config`
+(main process or the import helper), 2026-12-22, checked against OpenSSH 10.6's source and its
+tools: `@revoked` wins over everything (for a certificate, both the key and its authority);
+`@cert-authority` lines apply only to certificates, and a certificate that fails is judged as its
+plain key; a different key type for a known host counts as changed; certificate checks in
+OpenSSH's order, empty principals refused, CA signatures by SHA-1 RSA or DSA never accepted.
+my-cm writes its own file in OpenSSH's format with names in clear (`HashKnownHosts no`, the
+upstream and Fedora default: the source file already names the host), atomically, mode 0600,
+never touching the user's `~/.ssh/known_hosts`, which is read; an unreadable file of ours fails
+closed. `StrictHostKeyChecking` is read but never obeyed: the check cannot be switched off.
+Bounds: known-hosts lines 64 KiB, files 64 MiB, key blobs 32 KiB, 256 principals; ssh_config
+files regular and at most 1 MiB, `Include` at most 16 deep and 256 files.
+
 `ssh_config` is parsed with **`ssh2-config`** (MIT), which gave the same result as `ssh -G` for
 `Include`, `Match originalhost`, `Match host` and negated patterns; `russh-config` refuses a file
 starting with `Include` and ignores `Match`. The `ssh -G` comparison stays a regression test.
-`ProxyCommand` and `Match exec` from a shared source never run; from the user's own
-`~/.ssh/config` they run only after the user approved them in that connection.
+`ProxyCommand` and `Match exec` run only after the user approved that exact command on this
+computer, whether it comes from `~/.ssh/config`, an import or a shared source; the approval is
+local state keyed by the source, the connection and a digest of the command, and any change asks
+again (10.3).
 
 russh had 40 GitHub advisories, 36 of them in 2026, found by audits: exact version pins,
 `cargo-deny` in CI and prompt updates are part of using it, and the worker's confinement is what
@@ -310,6 +493,35 @@ Rules, from the measurements:
 - OSC 52 clipboard writes off by default, never reads; colour and size queries answered from our
   own theme and window; the worker caps its own memory (`RLIMIT_AS`).
 
+Built in `crates/terminal` (2026-12-22), in the worker, behind a filter that sees every byte
+before `vte` does:
+
+- **Replies never echo what the server wrote**: device attributes, status and cursor reports,
+  mode reports (the number only), colour queries from our palette and size reports from our cell
+  size are answered; title reports, DECRQSS and DECRQCRA are not. Replies are capped at 64 KiB.
+- **Kitty keyboard is off**: alacritty_terminal keeps the mode stack but encodes no keys, so
+  announcing it would be a lie.
+- **OSC 52 is refused**, read and write; the window shows a notice once. OSC 8 links only for
+  `http`, `https` and `mailto`, at most 2083 bytes, no control, space or direction characters.
+  OSC strings over 4096 bytes are dropped whole (a byte-level shadow of `vte`'s state machine,
+  checked against `vte` by differential property tests); titles plain, at most 1024 bytes; at
+  most 16 combining marks per cell.
+- **Frames** are rows re-encoded and diffed against the rows last sent (exact by construction,
+  alacritty's own damage is not used), in chunks of at most 48 KiB, at most two frames in flight;
+  the window applies them to a `GridModel` that checks every update before using it.
+- **Search** runs on a budget (100 ms, 10,000 counted matches, 2048 highlighted); copies over
+  16 MiB are refused and sent in 32 KiB chunks.
+- **Paste** follows xterm's `allowPasteControls=false`, bracketed by the mode when it starts,
+  and is shown for review above 5 KiB or when it holds a line break.
+- `vte` and alacritty log session content through the `log` crate, so the worker never connects
+  `log` to anything.
+- **A `vte` 0.15.0 bug, worked around** (found by our differential test): a character split
+  between two reads loses the byte after it when an incomplete sequence follows, so an ESC can be
+  lost and a query printed as text. Until a fixed `vte` is released, the filter holds back a
+  trailing incomplete UTF-8 sequence (at most 3 bytes) until the next read; with it the stream
+  parses exactly like an unsplit one. The fix is to be sent upstream and the hold-back removed
+  when it is released.
+
 ## 5. Interface: Qt Quick through cxx-qt (measured 2026-12-22, `research/m0/toolkit/`)
 
 Qt Quick (Qt 6, through `cxx-qt`) against Slint, with the same program and the five tests of
@@ -338,9 +550,17 @@ five. **Qt Quick stays**, and it would have stayed on an idle machine too:
 
 The price of Qt, and how it is kept small:
 
-- Two private Qt headers (the Wayland surface for the keyboard grab, the accessibility factory
-  for tree levels) live in one small C++ file next to the surface shim, behind a Qt version pin,
-  with tests that fail if a Qt update changes them; both are proposed to Qt as public API.
+- Private Qt API lives in one file, `app/cpp/qtprivate.cpp`, pinned to Qt 6.12. Today it
+  holds two `QtWaylandClient::QWaylandWindow` calls, `setXdgActivationToken(const QString &)`
+  and `shellSurface() const`, to hand the launcher's xdg-activation token to the window without
+  writing the environment while threads run; the keyboard grab's `wl_surface` and the
+  accessibility factory for tree levels join it when they are built. `build.rs` refuses another
+  Qt minor version and compiles that file alone (no other file sees private headers), the file
+  has an `#error` outside 6.12, `tests/private_api.rs` reads the program with `readelf` and
+  requires our private symbols to be exactly the listed ones at `Qt_6.12_PRIVATE_API`, and a
+  start-up check compares the running Qt. Qt's own `qmlcachegen` output uses `QQmlPrivate` at the
+  same tag, so the program is tied to its Qt minor version in any case: packages build against
+  the Qt they ship with. Each of these is proposed to Qt as public API.
 - Qt loads KDE's platform theme and 27 KDE Frameworks libraries unless desktop-settings
   awareness is off; my-cm turns it off and reads light/dark from the Settings portal, keeping
   "no dependency on any desktop" true (318 → 277 shared objects).
@@ -404,7 +624,8 @@ crates/
   import/       other managers' formats (helper)
   hashivault/   HashiCorp Vault / OpenBao client (helper)
   platform/     Secret Service, portals, single instance, screen lock
-  worker/       the my-cm-worker executable
+  worker/       the my-cm-worker executable (sessions and the resolver helper); its library is
+                only the launch contract the main process needs
 app/            the my-cm executable: interface and bridge
 tools/          test-server containers, scripts
 fuzz/           cargo-fuzz targets
@@ -421,8 +642,54 @@ nothing in `crates/` depends on the interface toolkit).
 
 - Every dependency is chosen for maturity, maintenance, licence and security history, and written
   in this document when it is added. `cargo-deny` checks licences (GPL-3.0-or-later compatible
-  only), advisories (RustSec), duplicate versions and sources (crates.io only); `cargo-audit` in
-  CI. `Cargo.lock` is committed; features are minimal.
+  only), advisories (RustSec), duplicate versions and sources (crates.io only); `cargo-audit` is
+  not run separately (it reads the same database), so accepted advisories live in one list. `Cargo.lock` is committed; features are minimal.
+- In use (each crate lists its own features in its `Cargo.toml`):
+
+  | Crate | Version | Licence | Used by | Why |
+  | --- | --- | --- | --- | --- |
+  | `tokio` | 1.55 | MIT | platform, ipc, broker, core, worker (later all) | the one async runtime (section 8) |
+  | `zbus` | 6.8 | MIT | platform | the D-Bus name and `org.freedesktop.Application`; pure Rust, no libdbus |
+  | `ashpd` | 0.14 | MIT | platform | portal proxies (Settings now; notifications, file chooser later) |
+  | `thiserror` | 2 | MIT/Apache-2.0 | all libraries | typed errors |
+  | `tracing` | 0.1 | MIT | broker (later all) | structured logs with the redaction layer of section 7 |
+  | `tracing-subscriber` | 0.3 | MIT | app | the log output on stderr (the redaction layer of section 7 goes on it) |
+  | `cxx`, `cxx-qt`, `cxx-qt-lib`, `cxx-qt-build` | 1.0, 0.10 | MIT/Apache-2.0 | app | Qt Quick from Rust (section 5), one cxx-qt version for all three |
+  | `cc` | 1 | MIT/Apache-2.0 | app (tests only) | builds the Qt Quick Test entry point |
+  | `futures-util` | 0.3 | MIT/Apache-2.0 | platform, broker | stream combinators on D-Bus signal streams |
+  | `tempfile` | 3 | MIT/Apache-2.0 | tests only | private folders for test buses |
+  | `rustix` | 1.1 | Apache-2.0 WITH LLVM-exception / Apache-2.0 / MIT | ipc, sandbox | the syscall layer: safe wrappers, no libc needed |
+  | `postcard` | 1.2 | MIT/Apache-2.0 | ipc | compact serde encoding, no allocation when decoding from a slice |
+  | `serde` | 1 | MIT/Apache-2.0 | ipc | message types |
+  | `proptest` | 1.12 | MIT/Apache-2.0 | tests only | property tests |
+  | `libfuzzer-sys` | 0.4 | MIT/Apache-2.0/NCSA | `fuzz/` only | cargo-fuzz targets |
+  | `landlock` | 0.4.8 | MIT/Apache-2.0 | sandbox | Landlock rulesets, by the Landlock maintainers |
+  | `seccompiler` | 0.5 | Apache-2.0/BSD-3-Clause | sandbox | Firecracker's seccomp-bpf compiler; only libc underneath |
+  | `libc` | 0.2 | MIT/Apache-2.0 | sandbox, broker, worker | the calls `rustix` lacks (`clone3`, `close_range`, signal masks, `execve`, `getaddrinfo`, `_exit` in the worker's panic hook), each justified in a comment |
+  | `toml_edit` | 0.25 | MIT/Apache-2.0 | sources | connection files: keeps unknown keys, comments and formatting on rewrite; nesting limited (no `unbounded` feature) |
+  | `uuid` | 1.29 | MIT/Apache-2.0 | model, sources | ids (UUIDv7 for new items, temporary and deleted file names) |
+  | `blake2` | 0.11 | MIT/Apache-2.0 | model, sources, vault | BLAKE2b-256: revisions of connection files for conflict checks (a hash a writer cannot forge), the digest of a connection's powers, the vault's checksum |
+  | `alacritty_terminal` | =0.26.0 | Apache-2.0 | terminal (worker only) | the terminal core (4.4), pinned |
+  | `unicode-width`, `cursor-icon` | 0.2, 1.2 | MIT/Apache-2.0 | terminal | already under `alacritty_terminal`; named for the width test and one handler method |
+  | `argon2` | 0.6 | MIT/Apache-2.0 | vault | Argon2id (RustCrypto), memory wiped (`zeroize`) |
+  | `chacha20poly1305` | 0.11 | MIT/Apache-2.0 | vault | XChaCha20-Poly1305 (RustCrypto, audited by NCC Group) |
+  | `ciborium` | 0.2 | Apache-2.0 | vault | the contents' CBOR, decoded with bounds |
+  | `getrandom` | 0.4 | MIT/Apache-2.0 | vault | salts, nonces and keys from the kernel |
+  | `secrecy`, `zeroize` | 0.10, 1.9 | MIT/Apache-2.0 | vault (later all) | secret types that print `[redacted]` and wipe on drop |
+  | `serde_json` | 1 | MIT/Apache-2.0 | tests only | the vault's test vectors |
+  | `ssh-key` | =0.7.1 | Apache-2.0/MIT | hostkeys | SSH keys and certificates (RustCrypto), the exact version russh uses |
+  | `hmac`, `sha1` | 0.13, 0.11 | MIT/Apache-2.0 | hostkeys, ssh-config | hashed known-hosts names (HMAC-SHA1) and ssh's `%C`, both fixed by OpenSSH |
+  | `base64ct` | 1 | MIT/Apache-2.0 | hostkeys | constant-time Base64 of keys and fingerprints |
+  | `signature` | 3 | MIT/Apache-2.0 | hostkeys | the verification traits `ssh-key` uses |
+  | `ssh2-config` | =0.10.0 | MIT | ssh-config | `ssh_config` parsing, `Include` and `Match` (4.1); its `dirs` dependency brings `option-ext` (MPL-2.0, allowed for that crate only) |
+  | `glob` | 0.3 | MIT/Apache-2.0 | ssh-config | `Include` patterns |
+
+  System libraries the app links: Qt 6.12 (Core, Gui, Qml, Quick, Quick Shapes, Quick Templates;
+  Quick Test for tests only), `libxcb` for X11 startup notification; the private Qt Wayland client
+  symbol for window activation is pinned to the Qt version in one C++ file (section 5).
+
+  zbus 6.8.0 (2026-12-19) changed an API we do not use in a minor release; it is pinned by
+  `Cargo.lock` and updated deliberately.
 - Rust stable, edition 2024; the minimum supported Rust version is the current stable at each
   release.
 - No network access at run time except to the servers the user connects to and the HashiCorp
@@ -462,12 +729,13 @@ nothing in `crates/` depends on the interface toolkit).
 | A compromised worker steals credentials | it never holds private keys (signing in the main process); a password reaches only the worker of that session, at the moment of use |
 | A server or network attacker impersonates a host | host keys and certificates checked against our stores, no way to switch the check off; a changed key cannot be accepted in one click (DESIGN principle 6) |
 | Terminal output acts outside the screen | dangerous sequences off or filtered (untrusted-remote skill): no clipboard write by default, no reports that echo input, links only on click |
-| A shared source or import carries a command | nothing in a source or import runs; commands such as `ProxyCommand` are imported switched off and need the user's approval in that connection |
+| A shared source or import carries a command | nothing in a source or import runs by itself; a command such as `ProxyCommand` runs only after the user approved that exact command on this computer |
+| A shared source turns on settings that act on the user's computer (2026-12-22, from the review of `crates/sources`) | agent forwarding, X11 forwarding, tunnels (remote tunnels reach into the user's network, local and SOCKS listeners on anything but loopback face it), a key file path, a jump host that is one of the user's own connections, RDP printer and smart card sharing, and commands are **powers**: a connection from a shared source uses them only after the user approved them locally, keyed by (source, connection id, digest of exactly those settings) and asked again whenever the digest changes; until then its tunnels start by hand. A key file is read only if it is a regular file of bounded size, never blocking. The digest also covers the protocol, host, port and user the powers are used with, so moving an approved connection to another server asks again. `ProxyCommand` runs without a shell, or refuses shell metacharacters in what it expands (as OpenSSH 9.6 does after CVE-2023-51385). Local state (approvals, pinned identities, recent connections) is keyed by (source, id), never by the id alone; when two files claim one id, the file at the path that held it keeps it and the other is shown as a conflict, never loaded silently |
 | A shared source names a credential to exfiltrate it to an attacker's host | credentials are bound to connections by the user: the first time a shared connection uses a credential name with a host it has not been used with before, my-cm asks |
 | A link connects silently | links open the connect dialog filled in; they never connect by themselves |
 | Offline attack on the vault | Argon2id (256 MiB, 3 passes) and XChaCha20-Poly1305; the vault key is random, the password only wraps it |
 | Secrets leak to disk or other processes | zeroising types, no core dumps, `PR_SET_DUMPABLE` 0, no secrets in argv, environment, logs or files; clipboard copies cleared after 30 s and marked sensitive |
-| Supply-chain compromise of a dependency | few dependencies, chosen deliberately; `cargo-deny`, `cargo-audit`, committed lock file; workers confined so a compromised protocol crate is still contained |
+| Supply-chain compromise of a dependency | few dependencies, chosen deliberately; `cargo-deny` (RustSec advisories daily in CI, also unmaintained, unsound and yanked; `cargo-audit` reads the same database and is not run separately, so accepted advisories live in one list), committed lock file; workers confined so a compromised protocol crate is still contained |
 
 ### 10.4 Out of scope
 
@@ -480,6 +748,26 @@ nothing in `crates/` depends on the interface toolkit).
 - Physical attacks on an unlocked, unattended computer.
 
 ### 10.5 Residual risks, said plainly
+
+- Text a server hides (concealed, or the same colour as its background) is copied with the rest:
+  the classic attack of copying a harmless-looking command from a hostile terminal and pasting it
+  into another session. my-cm marks such a copy and the paste review says so, but cannot know
+  what the user meant to copy.
+- With `kernel.yama.ptrace_scope` 0 (Yama off or set to classic ptrace), any program of the user
+  can attach to a my-cm process between `execve` and its own `PR_SET_DUMPABLE` 0, the main process
+  included; a worker that is already traced refuses to confine itself, but a `/proc/<pid>/mem`
+  descriptor opened in that moment cannot be detected. This is Linux's gap, not ours; Settings →
+  Security says so when the setting is 0.
+- Landlock has no right for reading file metadata: a worker can learn whether a path exists,
+  its size, times and owner through `stat` (anywhere without namespaces; within an allowed
+  folder's parents with them), though never its contents.
+- The main process copies pixels out of memory the worker writes at the same time: under Rust's
+  memory model that is a racy read, done through raw pointers and never through a reference, as
+  Wayland compositors read client buffers. The worst a worker gets is a torn frame of its own
+  session.
+- Under strict overcommit (`vm.overcommit_memory=2`) a page fault on shared memory that cannot
+  be charged still raises `SIGBUS`; preallocated, non-sparse buffers make this a question of the
+  machine running out of memory, not of anything a worker can do.
 
 - The interface toolkit and the GPU driver run in the main process; they render text and images
   we produce, not server data, but they are large C++ code bases.
@@ -498,11 +786,18 @@ nothing in `crates/` depends on the interface toolkit).
 | 2026-12-16 | The look | DESIGN.md |
 | 2026-12-22 | Workers open no connections: the broker passes sockets; SSH keys stay in the main process | 2.2, 2.5 |
 | 2026-12-22 | IPC: `SOCK_SEQPACKET`, `postcard`, sealed `memfd` framebuffers | 2.4 |
-| 2026-12-22 | Vault: Argon2id + XChaCha20-Poly1305, wrapped random key, CBOR contents | 3.2 |
+| 2026-12-22 | Vault: Argon2id + XChaCha20-Poly1305, wrapped random key, CBOR contents; a password change replaces the vault key | 3.2 |
 | 2026-12-22 | Desktop integration through portals and Secret Service (`ashpd`, `oo7`, `zbus`) | 6 |
 | 2026-12-22 | SSH on russh with our known-hosts matcher, certificate checks, channel refusal, timeouts; `ssh2-config` | 4.1 |
+| 2026-12-22 | Host keys checked in the main process (`crates/hostkeys`), the one server-written structure it decodes; known hosts written in clear | 2.1, 4.1 |
 | 2026-12-22 | Terminal core `alacritty_terminal` with our caps on grid width, OSC length and combining marks | 4.4 |
+| 2026-12-22 | Terminal replies never echo server data; no OSC 52; Kitty keyboard off; the `vte` split-character bug worked around until fixed upstream | 4.4 |
 | 2026-12-22 | Interface: Qt Quick through cxx-qt (Slint failed the screen-reader test) | 5 |
 | 2026-12-22 | Application ID `io.github.dogusp.MyCm` | 6 |
 | 2026-12-22 | One async runtime: tokio | 8 |
+| 2026-12-22 | Broker: Happy Eyeballs v2 through the system resolver; 10 s / 15 s timeouts; keep-alive and user timeout | 2.2 |
+| 2026-12-22 | Workers: namespaces by `unshare` inside the worker (never before `execve`), folders bound into an empty root, Landlock, then seccomp with argument filters | 2.2 |
+| 2026-12-22 | One `my-cm-worker` executable for sessions and helpers, found next to `my-cm` or in `libexec`, never through `PATH`; current-thread runtime; exits on channel close | 2.2 |
+| 2026-12-22 | Name resolution in a confined resolver helper, never in the main process | 2.3 |
+| 2026-12-22 | Settings of a shared connection that act on the user's computer need local approval | 10.3 |
 | 2026-12-22 | RDP on `ironrdp-client`; H.264 by VA-API, then Cisco's binary with consent, then RemoteFX | 4.2 |
