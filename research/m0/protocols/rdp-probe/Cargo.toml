@@ -1,0 +1,29 @@
+[package]
+name = "rdp-probe"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+description = "M0 measurement: what IronRDP (ironrdp 0.19, ironrdp-client 0.3) does against xrdp"
+
+# Standalone: not part of the product workspace.
+[workspace]
+
+[dependencies]
+# The versions measured, pinned exactly so the results stay reproducible.
+# `openh264` builds OpenH264 from source (no Cisco patent licence); `openh264-libloading`
+# is the other path the crate offers, measured against the system library.
+ironrdp-client = { version = "=0.3.0", features = ["rustls", "openh264"] }
+ironrdp-egfx = { version = "=0.6.0", features = ["openh264-bundled", "openh264-libloading"] }
+ironrdp-tls = "=0.3.2"
+ironrdp-pdu = "=0.12.0"
+tokio = { version = "1", features = ["full"] }
+anyhow = "1"
+png = "0.17"
+sha2 = "0.10"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+smallvec = "1"
+zeroize = "1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }

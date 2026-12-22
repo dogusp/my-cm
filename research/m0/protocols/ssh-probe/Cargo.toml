@@ -1,0 +1,25 @@
+[package]
+name = "ssh-probe"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+description = "M0 measurement: what russh 0.66 does against real OpenSSH and Dropbear servers"
+
+# Standalone: not part of the product workspace.
+[workspace]
+
+[dependencies]
+# The versions measured, pinned exactly so the results stay reproducible.
+russh = { version = "=0.66.2", features = ["kex-sntrup", "cipher-3des"] }
+russh-sftp = "=4.0.0"
+russh-config = "=0.65.3"
+ssh2-config = "=0.10.0"
+tokio = { version = "1", features = ["full"] }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+rand = "0.9"
+zeroize = { version = "1", features = ["zeroize_derive"] }
+hex = "0.4"
