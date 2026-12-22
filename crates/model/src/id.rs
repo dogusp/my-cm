@@ -1,7 +1,9 @@
-//! Stable ids of connections, folders and tunnels: UUIDs, version 7 when my-cm makes them.
+//! Stable ids of connections, folders, tunnels and sources: UUIDs, version 7 when my-cm makes
+//! them.
 //!
 //! An id is what local state (recent connections, tree state, pinned certificates, the approval of
-//! a `ProxyCommand`) is keyed by, so a rename or a move keeps it. Version 7 is time-ordered
+//! a `ProxyCommand`) is keyed by, so a rename or a move keeps it. Local state is keyed by
+//! (source, id), never by the id alone ([`SourceId`]). Version 7 is time-ordered
 //! (RFC 9562), so ids made one after another sort in creation order. Ids read from a file may be
 //! of any version (a script may have made them), but never the nil or the max UUID, which are
 //! placeholders rather than ids.
@@ -85,6 +87,14 @@ id_type!(
     /// The stable id of a tunnel inside its connection, so a rewrite can keep the keys a newer
     /// my-cm wrote into that tunnel even when the list was reordered.
     TunnelId
+);
+id_type!(
+    /// A source's local id (ARCHITECTURE section 3.1): made when the source is added on this
+    /// computer and kept in the settings with its folder and name, never written into the source.
+    /// Local state is keyed by it, not by the folder, so moving a source keeps its approvals,
+    /// pinned identities and recent connections, and the same shared folder added on two
+    /// computers has a different id on each.
+    SourceId
 );
 
 /// The creation time of a version 7 UUID.

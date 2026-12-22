@@ -1,0 +1,34 @@
+[package]
+name = "my-cm-state"
+description = "my-cm's local state: recent connections, window and tree state, per-user overrides and local approvals"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Ids, item paths, credential names, hosts and the powers digest the state is keyed by.
+my-cm-model = { path = "../model" }
+# The place of a row in a source's tree (`ItemPath`), so the tree state uses the sources' own
+# rule for item paths instead of a copy of it.
+my-cm-sources = { path = "../sources" }
+# SQLite with the amalgamation bundled (ARCHITECTURE sections 3.4 and 9); `limits` for
+# `sqlite3_limit`, which bounds what a database written by something else makes SQLite allocate.
+rusqlite = { workspace = true, features = ["bundled", "limits"] }
+# Opening the folder and the file without following links, their owner and mode, the file
+# system's type, `renameat2(RENAME_NOREPLACE)` for damaged copies, `flock` on the lock file.
+rustix = { workspace = true, features = ["std", "fs", "process"] }
+thiserror.workspace = true
+# Ids kept as their 16 bytes are read back through `Uuid::from_bytes`.
+uuid.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+my-cm-model = { path = "../model", features = ["proptest"] }
+proptest = { workspace = true, features = ["std"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

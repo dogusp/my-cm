@@ -6,7 +6,8 @@
 //!
 //! - [`Connection`] with its protocol's [`Settings`] (SSH, RDP, VNC), [`Tunnel`]s and how it signs
 //!   in; [`Folder`];
-//! - stable ids ([`ConnectionId`], [`FolderId`], [`TunnelId`]), UUID version 7;
+//! - stable ids ([`ConnectionId`], [`FolderId`], [`TunnelId`]) and a source's local id
+//!   ([`SourceId`]), UUID version 7;
 //! - checked values ([`Name`], [`Host`], [`Port`], [`UserName`], [`CredentialName`], [`Notes`]…):
 //!   each is valid by construction and refuses control characters, direction-changing characters
 //!   and lengths beyond its maximum, because a connection may come from a shared source or an
@@ -44,7 +45,7 @@ pub use connection::{
 pub use error::{Field, FieldError, FieldProblem, TunnelField};
 pub use folder::Folder;
 pub use host::{Endpoint, Host, Port};
-pub use id::{ConnectionId, FolderId, TunnelId};
+pub use id::{ConnectionId, FolderId, SourceId, TunnelId};
 pub use jump::{JumpError, JumpHop, MAX_JUMP_HOPS, jump_chain};
 pub use order::{compare_names, natural_cmp};
 pub use powers::{Powers, PowersDigest, Recipient, TunnelPower, TunnelReach};

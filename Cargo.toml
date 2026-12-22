@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["app", "crates/platform", "crates/ipc", "crates/model", "crates/sources", "crates/sandbox", "crates/broker", "crates/worker", "crates/core", "crates/hostkeys", "crates/vault", "crates/terminal-wire", "crates/terminal", "crates/ssh-config", "crates/hashivault"]
+members = ["app", "crates/platform", "crates/ipc", "crates/model", "crates/sources", "crates/sandbox", "crates/broker", "crates/worker", "crates/core", "crates/hostkeys", "crates/vault", "crates/terminal-wire", "crates/terminal", "crates/ssh-config", "crates/hashivault", "crates/state"]
 # The M0 research projects are standalone and build on their own.
 exclude = ["research"]
 
@@ -108,6 +108,13 @@ rcgen = { version = "0.14.12", default-features = false }
 rustls = { version = "0.23.49", default-features = false }
 rustls-pki-types = { version = "1.16.0", default-features = false }
 tokio-rustls = { version = "0.26.6", default-features = false }
+
+# Local state (crates/state), ARCHITECTURE sections 3.4 and 9: SQLite through `rusqlite`, with
+# the SQLite amalgamation `libsqlite3-sys` bundles (one known SQLite on every distribution, STRICT
+# tables and the defensive flag guaranteed). No default features: no statement cache, no
+# extension-loading API in Rust, no WebAssembly build. The bundled SQLite still has extension
+# loading compiled in; it is off at runtime and `crates/state` switches it off explicitly.
+rusqlite = { version = "0.44.0", default-features = false }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

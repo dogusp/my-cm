@@ -12,8 +12,8 @@ use uuid::Uuid;
 use crate::{
     Connection, ConnectionId, CredentialName, Description, Domain, Endpoint, Folder, FolderId,
     Forward, Host, KeyPath, Name, Notes, Port, ProxyCommand, RdpGateway, RdpScreen, RdpSettings,
-    RdpShare, ScreenSize, Settings, SshSettings, SshSignIn, Tunnel, TunnelId, TunnelStart,
-    UserName, VaultRole, VncSettings,
+    RdpShare, ScreenSize, Settings, SourceId, SshSettings, SshSignIn, Tunnel, TunnelId,
+    TunnelStart, UserName, VaultRole, VncSettings,
 };
 
 /// Printable text, any script, with the characters TOML must escape or quote.
@@ -33,6 +33,11 @@ pub fn connection_id() -> impl Strategy<Value = ConnectionId> {
 /// A folder id (any version).
 pub fn folder_id() -> impl Strategy<Value = FolderId> {
     uuid().prop_filter_map("valid id", |u| FolderId::from_uuid(u).ok())
+}
+
+/// A source's local id (any version).
+pub fn source_id() -> impl Strategy<Value = SourceId> {
+    uuid().prop_filter_map("valid id", |u| SourceId::from_uuid(u).ok())
 }
 
 /// A tunnel id (any version).

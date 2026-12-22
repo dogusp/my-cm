@@ -347,9 +347,9 @@ All paths follow the XDG base directories.
 | Other sources | any folder the user adds, local or mounted (NFS, SMB, synced) | same |
 | The vault | `$XDG_DATA_HOME/my-cm/vault.mycm` and `vault.mycm.bak` | 3.2 |
 | Known hosts | `$XDG_DATA_HOME/my-cm/known_hosts` | OpenSSH format; `~/.ssh/known_hosts` read, never written |
-| Pinned certificates | `$XDG_DATA_HOME/my-cm/pins.toml` | per connection id: SHA-256 of the certificate |
+| Pinned certificates | `$XDG_DATA_HOME/my-cm/pins.toml` | per (source local id, connection id), as 10.3 keys local trust: SHA-256 of the certificate |
 | Settings | `$XDG_CONFIG_HOME/my-cm/settings.toml` | TOML, versioned |
-| Local state | `$XDG_STATE_HOME/my-cm/state.sqlite` | SQLite: recent connections, window and tree state, per-user overrides |
+| Local state | `$XDG_STATE_HOME/my-cm/state.sqlite` (folder 0700, file 0600) | SQLite (3.4): recent connections, window and tree state, per-user overrides and switches, approvals of powers, credentials allowed for a service, host and port; never a secret |
 | Logs | `$XDG_STATE_HOME/my-cm/logs/` | rotating, redacted (section 7) |
 
 ### 3.1 Sources
@@ -424,6 +424,108 @@ with test vectors in M2; the decisions:
 - **Lock**: by hand, after an idle time (15 minutes by default), and when the screen locks
   (`org.freedesktop.ScreenSaver`/logind `Lock` signal); locking drops the vault key and every
   decrypted secret; open sessions continue.
+
+### 3.4 Local state (`crates/state`, 2026-12-22)
+
+What belongs to this user on this computer and is never shared, in one SQLite file used by the
+main process only. Each method blocks; the core calls it from `spawn_blocking` (or before the
+event loop starts), never on the interface thread.
+
+- **What it holds**: recent connections (the newest 50); the window's size, the pane's width,
+  what is expanded in each source's tree (by item path, as file managers do, since a folder has
+  an id only once its properties are saved; at most 100,000 rows a source) and the current row;
+  per-user overrides of a connection's appearance and habits (3.1, DESIGN "The M2 screens"), each
+  "as in Settings" until set; switches that hold for every connection (the line-break paste
+  question, 4.4: a connection's own override, else the switch, else ask); approvals of powers
+  (10.3) with their time and Withdraw; credentials the user allowed for a service, host and port
+  (10.3). Everything
+  about a connection is keyed by (the source's local id, the connection id), never by the id
+  alone; a source's local id is `my_cm_model::SourceId`.
+- **What it does not hold**, by this document: the list of sources with their local ids,
+  folders and names is in the settings (3.1); pinned certificates stay in `pins.toml` beside the
+  known hosts, because losing local state only asks again, while losing a pin would turn a
+  changed certificate into a new one. **No secret**: no column can hold a password, key,
+  passphrase or token (a test fixes every table and column and refuses such names); a
+  credential is only named.
+- **The file**: its folder is made 0700, resolved once, and it and every folder above it must
+  belong to the user or root and be writable by no one else (as the vault's, 3.2; a folder of
+  the user's that others may only read is narrowed to 0700). The database file is made by us, 0600, before SQLite opens it;
+  SQLite gives its `-wal` and `-shm` files the same mode. SQLite opens it by the resolved path
+  with `SQLITE_OPEN_NOFOLLOW` (a link anywhere in the path is refused) and opens its own files
+  with `O_NOFOLLOW`. Existing files are checked by name (`statat`, `accessat`, `chmodat`) and
+  never opened by us: closing any descriptor of a file drops every POSIX lock the process holds
+  on it, SQLite's included. The name is always a resolved absolute path: the bundled SQLite is
+  built with `SQLITE_USE_URI`, so a name starting with `file:` would be read as a URI with
+  options, and one starting with `/` never is.
+- **One handle per process, several processes**: a process opens the store once and shares
+  that handle between its threads; a second open of the same store (by device and inode of its
+  lock file, so another spelling of the path counts too) is refused (`AlreadyOpen`), a mistake
+  of the caller rather than a second user. my-cm opens the store only after it has taken its
+  single-instance name on the session bus, so normally one process has it open; a second
+  graphical session of the same user (another seat, a nested session) is a second process and
+  shares the file through SQLite's locks. Every handle holds a shared `flock` on
+  `state.sqlite.lock` (made 0600 beside the database) for its whole life, which tells a handle
+  that finds the database damaged whether another process has it open (tested with two
+  processes on a local file system). One handle per process is what keeps that meaning on
+  every file system: `flock(2)` documents that NFS clients carry a `flock` as a POSIX lock on
+  the whole file, which belongs to the process and is dropped when any of its descriptors of the
+  file closes; with one descriptor per process, neither matters. my-cm has not been run with its
+  state on NFS.
+- **Journal and durability**: the write-ahead log with `synchronous = NORMAL` on local file
+  systems (measured on btrfs: 0.03 ms a commit, 24.8 ms with `FULL`, during which another handle
+  waits); writes that take a permission away or make a check stricter (a withdrawn approval or
+  credential, an approval replacing one of other powers, a forgotten connection or source, the
+  line-break paste question switched on, a connection's overrides unless they switch that
+  question off) commit with `FULL`, so they are on the disk before the call returns and a power
+  cut cannot bring the laxer state back; a lost approval is only asked again. On
+  network and FUSE file systems (NFS, SMB, sshfs…, by `statfs`), where the log's shared memory
+  cannot work, the rollback journal with `FULL`. Busy timeout 5 s, tried every millisecond
+  (SQLite's own handler sleeps up to 100 ms between tries and starved a writer waiting for
+  another that commits back to back with `FULL`); writes take the lock at their start
+  (`BEGIN IMMEDIATE`). Hardening, as the file is parsed in the main process: the
+  defensive flag, no trusted schema, no triggers or views, no double-quoted strings, `ATTACH`
+  neither creating nor writing (and at most none attached), extension loading switched off
+  explicitly (it is compiled into the bundled SQLite, off by default), `cell_size_check` on;
+  deleted rows are zeroed (`secure_delete`). Every setting is read back and a refused one is an
+  error. SQLite's limits are lowered on every connection: no string, blob or row over 64 KiB
+  (`SQLITE_LIMIT_LENGTH`; the largest value written is a 4,096-byte path and the largest row
+  under 8.5 KiB, so 64 KiB leaves room for later versions while a value planted by something
+  else cannot make SQLite allocate up to its default of a gigabyte; such a value fails with
+  `SQLITE_TOOBIG` and counts as damage), SQL text 64 KiB, 64 columns, and small bounds on
+  expression depth, function arguments, parameters and program size; not the number of schema
+  objects, whose error (`SQLITE_ABORT`) cannot be told from a passing failure, so extra objects
+  are left to the schema comparison below. Tables are
+  `STRICT` with `CHECK`s on every bound, besides the typed values' own checks.
+- **Versions**: the header's application id (`mycm`) says the file is ours and the user version
+  which schema it holds; at opening, the schema (`sqlite_schema`: every object's type, name,
+  table and statement) must be exactly the one that version has, as its migrations make it on an
+  empty database, or the file is not ours. Migrations are appended, never edited, each in one immediate
+  transaction with its version number, and never drop data; each version keeps a frozen fixture
+  that every later version must open with its data (`tests/migrations.rs`). A database of a
+  newer version is refused and not written at all, and my-cm runs with a store in memory.
+- **Damage**: a database that is not a regular file (nor its `-wal`, `-shm` or `-journal`),
+  belongs to another user, has other names (hard links), is not a database, fails SQLite's
+  `quick_check`, holds a value over the length limit, is another program's or has a schema
+  other than its version's, is moved aside with its SQLite files to
+  `state.sqlite.damaged-<seconds>[-<n>]` (within one second `n` above every copy of that second
+  still there, so pruning never makes a new copy sort as old; never replacing a file; closed
+  without a checkpoint, so it is kept as found, and a stale log never reaches the fresh
+  database), the newest three copies kept (the copy just made always among them, whatever time
+  the clock gave its name), and a fresh one made; the interface says so once. A set that never held data (an empty
+  file, or one SQLite page with no application id, and no log) is removed instead of kept, so it
+  can never push a real copy out. Moving happens only with the lock file held exclusively: if
+  another process has the database open, it is left as it is and this my-cm runs with a store in
+  memory, since moving it would split the state (a Withdraw in one would not reach the other). A
+  file of the user's that the user still cannot read or write (an immutable file, a security
+  module) is not damage either: moving it aside would not help, and every start would push a
+  real copy out; it is refused and my-cm runs in memory. Being local and unshared, nothing of the
+  store is precious: approvals are asked again, never granted.
+- **Bounds** on what came from a source or a user: item paths 4,096 bytes (the sources' own
+  rule, `ItemPath`), colour scheme names 64 characters on one plain line, download folders full
+  paths of 4,096 bytes, font sizes 6 to 72 points, scrollback 100,000 lines, window sides 32,767.
+  Reading is bounded too: a tree with more expanded rows than my-cm saves gives its first 100,000
+  in the order of their paths, the same every time; the recent list's order numbers are
+  renumbered from 1 when they reach the end of their range.
 
 ## 4. Protocols
 
@@ -1134,6 +1236,7 @@ nothing in `crates/` depends on the interface toolkit).
   | `hyper-util` | 0.1 | MIT | hashivault | only `TokioIo` and `TokioTimer`, the adapters between tokio and hyper |
   | `rustls`, `tokio-rustls` | 0.23, 0.26 | Apache-2.0/ISC/MIT, MIT/Apache-2.0 | hashivault | TLS 1.3 and 1.2, verified, never optional (4.5) |
   | `aws-lc-rs` (through `rustls`) | 1.20 | ISC AND (Apache-2.0 OR ISC); AWS-LC: Apache-2.0, ISC, MIT, BSD-3-Clause | hashivault | rustls's default provider, with post-quantum hybrid key exchange (4.5) |
+  | `rusqlite` with `libsqlite3-sys` (`bundled`) | 0.44, 0.41 (SQLite 3.55.0) | MIT; SQLite itself public domain | state | local state (3.4). The standard SQLite binding for Rust (first release 2014-11, latest 2026-12-10, both crates from the rusqlite project), safe API over the C library, no default features (no statement cache, no extension-loading API, no WebAssembly) and `limits` for `sqlite3_limit`. Extension loading is compiled into the bundled SQLite, off at runtime and switched off explicitly on every connection. The SQLite amalgamation is bundled and statically linked so every distribution runs one known version with `STRICT` tables, the defensive flag and `SQLITE_OPEN_NOFOLLOW`. RustSec has four advisories, all fixed long before these versions (rusqlite RUSTSEC-2020-0014 and 2021-0128; libsqlite3-sys RUSTSEC-2022-0090 and 2026-0459, SQLite CVEs); SQLite's own CVEs are filed against `libsqlite3-sys`, so `cargo-deny`'s daily advisory run flags a bundled SQLite that needs updating, and it is updated by raising `rusqlite` and `libsqlite3-sys` together. The file is our own, so a hostile database needs the user's own write access |
   | `rustls-pki-types` | 1.16 | MIT/Apache-2.0 | hashivault | certificates, server names, and PEM decoding of the system's CA bundle and of a chosen CA file (`rustls-native-certs` was not taken: it lets `SSL_CERT_FILE` choose the trusted CAs, 4.5) |
   | `rcgen` | 0.14 | MIT/Apache-2.0 | hashivault (tests only) | test CAs and certificates (unknown, impostor, wrong name, expired) |
 
@@ -1185,7 +1288,7 @@ nothing in `crates/` depends on the interface toolkit).
 | Terminal output acts outside the screen | dangerous sequences off or filtered (untrusted-remote skill): no clipboard write by default, no reports that echo input, links only on click |
 | A shared source or import carries a command | nothing in a source or import runs by itself; a command such as `ProxyCommand` runs only after the user approved that exact command on this computer |
 | A shared source turns on settings that act on the user's computer (2026-12-22, from the review of `crates/sources`) | agent forwarding, X11 forwarding, tunnels (remote tunnels reach into the user's network, local and SOCKS listeners on anything but loopback face it), a key file path, a jump host that is one of the user's own connections, RDP printer and smart card sharing, and commands are **powers**: a connection from a shared source uses them only after the user approved them locally, keyed by (source, connection id, digest of exactly those settings) and asked again whenever the digest changes; until then its tunnels start by hand. A key file is read only if it is a regular file of bounded size, never blocking. The digest also covers the protocol, host, port and user the powers are used with, so moving an approved connection to another server asks again. `ProxyCommand` runs without a shell, or refuses shell metacharacters in what it expands (as OpenSSH 9.6 does after CVE-2023-51385). Local state (approvals, pinned identities, recent connections) is keyed by (source, id), never by the id alone; when two files claim one id, the file at the path that held it keeps it and the other is shown as a conflict, never loaded silently |
-| A shared source names a credential to exfiltrate it to an attacker's host | credentials are bound to connections by the user: the first time a shared connection uses a credential name with a host it has not been used with before, my-cm asks |
+| A shared source names a credential to exfiltrate it to an attacker's host | credentials are bound to connections by the user: the first time a shared connection uses a credential name with a service, host and port it has not been used with before, my-cm asks. The key is (credential name, service, host, port), the service being the protocol or the Remote Desktop Gateway (2026-12-22, from the review of `crates/state`): keyed by name and host alone, a credential allowed for `host:22` would be sent to whatever answers on `host:2222`, a server another user of that computer may run |
 | A link connects silently | links open the connect dialog filled in; they never connect by themselves |
 | A program on the session bus forges a portal answer to the portal helper (2026-12-22) | a `Response` is taken only from the connection that answered the call (the bus sets every sender); answers are bounded and checked again in the main process; the helper holds no secret, so tracing or driving it gains nothing the same user's program does not already have (section 6) |
 | Offline attack on the vault | Argon2id (256 MiB, 3 passes) and XChaCha20-Poly1305; the vault key is random, the password only wraps it |
@@ -1309,3 +1412,5 @@ nothing in `crates/` depends on the interface toolkit).
 | 2026-12-22 | HashiCorp Vault / OpenBao client (`crates/hashivault`): hyper 1's HTTP/1.1 connection API over the broker's socket; rustls with aws-lc-rs (post-quantum key exchange; AWS-LC's licence checked GPL-compatible), the system's CA bundle read from fixed paths (never from `SSL_CERT_FILE`) or a chosen CA file, no way to accept any certificate, `http://` only to this computer and `localhost` never resolved; bounded answers, redirects only to the same server under its API root | 4.5, 9 |
 | 2026-12-22 | Vault OIDC sign-in as Vault's CLI does it (loopback callback, `localhost:8250` by default, held on both `127.0.0.1` and `::1`), with a client nonce, the `state`, `redirect_uri` and `Host` checked by my-cm, stray requests ignored; Vault itself does PKCE and the ID-token nonce | 4.5 |
 | 2026-12-22 | Signed SSH certificates from Vault checked before use: key, principals, validity, time to live (always sent, 10 minutes by default), extensions (exactly as asked, or no permission beyond those accepted), serial, pinned CA; critical options shown | 4.5 |
+| 2026-12-22 | Local state in one SQLite file (`crates/state`, `rusqlite` with bundled SQLite): keyed by (source local id, connection id); write-ahead log with `synchronous = NORMAL`, `FULL` for writes that take a permission away or make a check stricter, rollback journal on network file systems; newer schemas refused unchanged, a schema other than its version's not ours; damaged files moved aside (only while no other handle holds the lock file) and approvals asked again, files that never held data removed, unreadable files refused; sources list in the settings, pins in `pins.toml` | 3.4, 9 |
+| 2026-12-22 | Credentials allowed by the user are keyed by (credential name, service, host, port), not by name and host: another port of the same host may be another person's server | 3.4, 10.3 |

@@ -82,6 +82,27 @@ confined, and CI is green.
   - [ ] Draw, owner approves, then build: the approval card's "Allowed on … · Withdraw" state
     and the approval question at connect time, with the credential questions asked at connect
     time (DESIGN "Not drawn yet").
+- Local state (ARCHITECTURE 3.4): what is never shared, keyed by (source local id, connection
+  id).
+  - [x] The store `crates/state` (2026-12-22): one SQLite file (`rusqlite`, bundled SQLite
+    3.55.0) with recent connections, window and tree state, per-user overrides, switches (the
+    line-break paste question), approvals of powers with Withdraw, credentials allowed for a
+    service, host and port; versioned migrations (a newer schema refused unchanged, a schema
+    other than its version's not ours), 0600 in a 0700 folder checked like the vault's,
+    write-ahead log (rollback journal on network file systems), `FULL` for writes that take a
+    permission away or make a check stricter, SQLite's limits lowered and extension loading off,
+    damaged files moved aside so approvals are asked again (only while no other handle holds
+    the lock file; files that never held data removed, unreadable ones refused);
+    `my_cm_model::SourceId`. Unit, property, migration (a frozen fixture per version), damage,
+    lock and concurrency tests; the security review's findings fixed the same day.
+  - [ ] Used by the app and the core: the source list in the settings with each source's
+    `SourceId`; the window, pane and tree saved (debounced) and restored; recent connections
+    recorded by the session manager; the editor's Terminal and Files pages reading and writing
+    overrides; the approval card and the connect-time questions on approvals and credential
+    uses; forgetting a connection after its Undo ends and a source when it is removed; the
+    message after a recovery, and a store in memory when the file is newer, unusable or in
+    use by another my-cm while damaged; the store opened only after the single-instance name
+    is taken.
 - The vault: format spec (`docs/VAULT-FORMAT.md`) with test vectors, first start, unlock, lock on
   idle and screen lock, Secret Service unlock, credentials settings, credential names and their
   set-up (DESIGN `credentials.png`, `setup-name.png`).
@@ -256,6 +277,14 @@ Findings that are neither credential, security, data-loss nor crash problems wai
 - [ ] L9: items brought back at start (Undos kept from the last run) come back silently, with a
   log line only (`library.rs:887`); say so in the window ("web-01 was brought back, as asked
   before my-cm closed").
+
+**`crates/state`**
+- [ ] Before the first migration that alters a table, stop comparing the schema as SQLite's
+  stored text (`crates/state/src/schema.rs:229`, `expected_objects` at `:198`): `ALTER TABLE`
+  rewrites that text, possibly differently in another SQLite version, so a database migrated by
+  an older my-cm could be taken for another program's and moved aside. Compare a normalised
+  structure instead, or keep a binary fixture per version made by the SQLite of its release
+  (the rule is in the module documentation of `schema.rs`).
 
 **`crates/core` (to do when the core uses sources)**
 - [ ] Jumps name a connection id "in any source", but ids are unique only within a source: decide
