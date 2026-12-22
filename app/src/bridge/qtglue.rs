@@ -59,6 +59,9 @@ pub(crate) mod ffi {
         /// and built for (its private API is not stable across minor versions).
         fn qt_private_api_matches() -> bool;
 
+        /// Puts `text` on the clipboard. On the Qt thread.
+        fn set_clipboard_text(text: &str);
+
         /// Ends an X11 startup notification with `startup_remove` without raising the window.
         /// On the Qt thread.
         fn end_startup_notification(startup_remove: &str);

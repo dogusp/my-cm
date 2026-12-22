@@ -17,6 +17,10 @@ pub const FOLDER_FILE: &str = "folder.toml";
 pub const CONNECTION_SUFFIX: &str = ".toml";
 /// The prefix of a deleted item kept for Undo: `.my-cm-deleted.<uuid v7>.<original name>`.
 const TRASH_PREFIX: &str = ".my-cm-deleted.";
+/// The prefix of a deleted item whose Undo was asked for but could not be done, kept to be
+/// brought back when the source can be written again: `.my-cm-restore.<uuid v7>.<original name>`.
+/// Never swept.
+const RESTORE_PREFIX: &str = ".my-cm-restore.";
 /// The prefix of a temporary file or folder: `.my-cm-tmp.<uuid v7>.<final name>`.
 const TEMP_PREFIX: &str = ".my-cm-tmp.";
 /// The longest file name derived from a name, in bytes, before a `-<n>` suffix and `.toml`.
@@ -203,6 +207,34 @@ pub(crate) fn trash_name(original: &str) -> String {
     name
 }
 
+/// The name a deleted item (`hidden`, a [`trash_name`]) is kept under once its Undo was asked
+/// for and could not be done; `None` for a name that is not a deleted item's. The same length
+/// as `hidden`: only the prefix changes.
+pub(crate) fn restore_name(hidden: &str) -> Option<String> {
+    let rest = hidden.strip_prefix(TRASH_PREFIX)?;
+    Some(format!("{RESTORE_PREFIX}{rest}"))
+}
+
+/// The original name of an item kept to be brought back ([`restore_name`]); `None` for any
+/// other name, or one cut short.
+pub(crate) fn restore_original(name: &str) -> Option<&str> {
+    original_after(RESTORE_PREFIX, name)
+}
+
+/// The original name of a deleted item, under its [`trash_name`] or its [`restore_name`];
+/// `None` for any other name.
+pub(crate) fn deleted_original(name: &str) -> Option<&str> {
+    original_after(TRASH_PREFIX, name).or_else(|| original_after(RESTORE_PREFIX, name))
+}
+
+fn original_after<'a>(prefix: &str, name: &'a str) -> Option<&'a str> {
+    let rest = name.strip_prefix(prefix)?;
+    ConnectionId::parse(rest.get(..36)?).ok()?;
+    rest.get(36..)?
+        .strip_prefix('.')
+        .filter(|original| !original.is_empty())
+}
+
 fn truncate_to_name_max(name: &mut String) {
     if name.len() > NAME_MAX {
         let mut end = NAME_MAX;
@@ -234,6 +266,47 @@ pub(crate) fn is_stale_leftover(name: &str, now: SystemTime, age: Duration) -> b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_item_to_bring_back_keeps_its_name_and_is_never_swept() {
+        let hidden = trash_name("web-01.toml");
+        let kept = restore_name(&hidden).unwrap();
+        assert_eq!(kept.len(), hidden.len());
+        assert_eq!(restore_original(&kept), Some("web-01.toml"));
+        assert_eq!(restore_name("web-01.toml"), None);
+        assert_eq!(restore_original(&hidden), None);
+        assert_eq!(restore_original(".my-cm-restore.x.web-01.toml"), None);
+        assert_eq!(deleted_original(&hidden), Some("web-01.toml"));
+        assert_eq!(deleted_original(&kept), Some("web-01.toml"));
+        assert_eq!(deleted_original(&temp_name("web-01.toml")), None);
+        let later = SystemTime::now() + Duration::from_secs(10 * 24 * 60 * 60);
+        assert!(!is_stale_leftover(&kept, later, Duration::from_secs(1)));
+        assert!(is_hidden(&kept));
+    }
+
+    /// A deleted item is swept after a week, not before: an Undo held on a computer away from a
+    /// shared source over a weekend is not lost to another user's sweep.
+    #[test]
+    fn a_leftover_is_swept_after_a_week() {
+        let hidden = trash_name("web-01.toml");
+        let day = Duration::from_secs(24 * 60 * 60);
+        let now = SystemTime::now();
+        assert!(!is_stale_leftover(
+            &hidden,
+            now + 3 * day,
+            crate::LEFTOVER_AGE
+        ));
+        assert!(!is_stale_leftover(
+            &hidden,
+            now + 6 * day,
+            crate::LEFTOVER_AGE
+        ));
+        assert!(is_stale_leftover(
+            &hidden,
+            now + 8 * day,
+            crate::LEFTOVER_AGE
+        ));
+    }
 
     #[test]
     fn stems_are_safe_lower_case_ascii() {

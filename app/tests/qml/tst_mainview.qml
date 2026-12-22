@@ -57,12 +57,17 @@ Item {
             compare(named(view, "paneToggle").Accessible.name, "Connection pane")
             compare(named(view, "paneHandle").Accessible.name, "Connection pane width")
             compare(named(view, "paneHandle").Accessible.description, "264 pixels wide")
+            compare(named(view, "filter").Accessible.role, Accessible.EditableText)
+            compare(named(view, "filter").Accessible.name, "Filter connections")
+            compare(named(view, "tree").Accessible.role, Accessible.Tree)
+            compare(named(view, "tree").Accessible.name, "Connection tree")
+            compare(named(view, "message").Accessible.role, Accessible.AlertMessage)
         }
 
         function test_tab_goes_through_the_title_bar_then_the_pane_and_wraps() {
             const view = createTemporaryObject(viewComponent, root)
             const order = ["paneToggle", "minimizeButton", "maximizeButton", "closeButton",
-                           "paneHandle", "paneToggle"]
+                           "filter", "tree", "paneHandle", "paneToggle"]
             named(view, order[0]).forceActiveFocus(Qt.TabFocusReason)
             for (let i = 1; i < order.length; ++i) {
                 keyClick(Qt.Key_Tab)

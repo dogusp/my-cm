@@ -68,6 +68,28 @@ const SIZE_ROWS: &[(&str, &[&str])] = &[
     ("Pane resize handle", &["splitGrip"]),
     ("Empty state", &["emptyTile", "iconLarge"]),
     ("Tooltip", &["toolTipDelay"]),
+    ("Selection", &["selectionBar", "outline"]),
+    ("Status mark", &["markSize"]),
+    ("Protocol badge", &["badgeHeight", "badgeRadius"]),
+    ("Input edge", &["inputEdge"]),
+    (
+        "Menu",
+        &["menuItemHeight", "menuPadding", "menuRadius", "menuWidth"],
+    ),
+    (
+        "Message",
+        &[
+            "messageHeight",
+            "messageLines",
+            "messageRadius",
+            "messageMargin",
+        ],
+    ),
+    (
+        "Key cap",
+        &["keyCapHeight", "keyCapRadius", "keyCapPadding"],
+    ),
+    ("Scroll bar", &["scrollBar"]),
 ];
 
 /// An RGBA colour, alpha in thousandths.
@@ -430,5 +452,49 @@ fn the_theme_check_refuses_what_it_could_not_check() {
             parse_theme(&frame(body)).is_err(),
             "accepted a Theme with {body:?}"
         );
+    }
+}
+
+/// WCAG 2.x relative luminance of an sRGB colour.
+fn luminance((r, g, b, _): Rgba) -> f64 {
+    let linear = |c: u8| {
+        let c = f64::from(c) / 255.0;
+        if c <= 0.040_45 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+/// WCAG 2.x contrast ratio of two opaque colours.
+fn contrast(a: Rgba, b: Rgba) -> f64 {
+    let (a, b) = (luminance(a), luminance(b));
+    let (light, dark) = if a > b { (a, b) } else { (b, a) };
+    (light + 0.05) / (dark + 0.05)
+}
+
+/// The scroll bar's thumb is a control part that must be seen to be used: 3:1 against the pane
+/// it is drawn on, in both themes, still and dragged (WCAG 1.4.11).
+#[test]
+fn the_scroll_bar_thumb_keeps_three_to_one_against_the_pane() {
+    let scroll_bar = include_str!("../qml/Controls/ScrollBar.qml");
+    assert!(
+        scroll_bar.contains("color: bar.pressed ? Theme.muted : Theme.faint"),
+        "the thumb's colours are the ones checked here"
+    );
+    let theme = theme_properties();
+    let colour = |token: &str| {
+        let (dark, light) = dark_light(&theme[token]);
+        (theme_colour(dark), theme_colour(light))
+    };
+    let (pane_dark, pane_light) = colour("pane");
+    for token in ["faint", "muted"] {
+        let (dark, light) = colour(token);
+        for (theme, thumb, pane) in [("dark", dark, pane_dark), ("light", light, pane_light)] {
+            let ratio = contrast(thumb, pane);
+            assert!(ratio >= 3.0, "{token} on pane in {theme}: {ratio:.2}:1");
+        }
     }
 }

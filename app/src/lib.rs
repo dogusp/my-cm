@@ -7,6 +7,7 @@
 pub mod bridge;
 pub mod cli;
 pub mod desktop;
+pub mod library;
 pub mod process;
 pub mod view;
 
@@ -25,6 +26,12 @@ pub const DISPLAY_NAME: &str = "my-cm";
 
 /// How long, at exit, giving the single-instance name up and the core's tasks may take.
 const SHUTDOWN_GRACE: Duration = Duration::from_millis(500);
+
+/// How long, at exit, the sources' tasks may take to finish deleted items and to bring back
+/// those whose Undo was asked for (`library::Library::shutdown`). Longer than the rest: a
+/// source on a network share answers at its server's pace, and an Undo must not be lost to a
+/// short timer. A local folder takes milliseconds.
+const LIBRARY_GRACE: Duration = Duration::from_secs(5);
 
 /// Runs the program with the process's command line; returns its exit status.
 pub fn run() -> ExitCode {
@@ -170,6 +177,9 @@ fn run_window(
         return (ExitCode::FAILURE, None);
     };
 
+    // The sources are read from now on; the tree shows their sections while they are.
+    let library = start_library(runtime.handle());
+
     // The first size comes from the screen the window will open on; then it is shown, with
     // the launcher's startup ID set first on X11.
     let (width, height) = view::shell::initial_window_size(
@@ -227,10 +237,63 @@ fn run_window(
     // The window goes before the application object it belongs to.
     drop(engine);
     drop(app);
+    // Deleted items whose Undo was still offered are removed for good; those whose Undo was
+    // asked for are brought back, or kept to be brought back at the next start.
+    if let Some(library) = library
+        && !runtime.block_on(library.shutdown(LIBRARY_GRACE))
+    {
+        tracing::warn!("a source did not finish in time; its deleted items are swept later");
+    }
     (
         ExitCode::from(u8::try_from(code).unwrap_or(1)),
         Some(following),
     )
+}
+
+/// Starts reading the sources (for now the default one) and hands the tree its requests
+/// channel. `None` when there is no tree, or no folder for the default source (the tree then
+/// says so).
+fn start_library(runtime: &tokio::runtime::Handle) -> Option<library::Library> {
+    let Some(tree) = bridge::tree::tree_thread() else {
+        tracing::error!("the window has no connection tree");
+        return None;
+    };
+    let Some(root) = my_cm_sources::default_location() else {
+        let _ = tree.queue(|tree| tree.set_no_source(library::NO_DATA_FOLDER.to_owned()));
+        return None;
+    };
+    let sources = vec![library::SourceConfig {
+        name: library::DEFAULT_SOURCE_NAME.to_owned(),
+        root: root.clone(),
+        default: true,
+    }];
+    let shown = sources
+        .iter()
+        .map(|source| {
+            view::snapshot::SourceSnapshot::empty(
+                source.name.clone(),
+                view::snapshot::Availability::Reading,
+            )
+        })
+        .collect();
+    // The sections first, so the tasks' first snapshots, queued after this, find them.
+    if tree.queue(move |tree| tree.set_sources(shown)).is_err() {
+        return None;
+    }
+    let sink: library::Sink = {
+        let tree = tree.clone();
+        std::sync::Arc::new(move |event| tree.queue(move |tree| tree.handle_event(event)).is_ok())
+    };
+    // Undos that could not be done at the last closing, kept in my-cm's private data folder
+    // (`<data>/my-cm`, the default source's parent).
+    let kept = root
+        .parent()
+        .map(|app_dir| library::Kept::new(app_dir.join(library::KEPT_FILE_NAME)));
+    let library = library::Library::start(runtime, sources, kept, sink);
+    let client = library.client();
+    // Nothing the tree sends before this needs the tasks: they are reading.
+    let _ = tree.queue(move |tree| tree.attach(client));
+    Some(library)
 }
 
 /// Window sizes are small; one past `i32::MAX` cannot happen, and would show as the maximum.

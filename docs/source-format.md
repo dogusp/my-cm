@@ -52,7 +52,9 @@ no other folder is touched.
   beyond that is not read, and the folder is reported once.
 - **Hidden names** (starting with `.`) are never read. my-cm uses them for its own work:
   - `.my-cm-tmp.<uuid>.<name>`: a file or folder being written (see Writes);
-  - `.my-cm-deleted.<uuid>.<name>`: a deleted item kept for Undo (see Deleting).
+  - `.my-cm-deleted.<uuid>.<name>`: a deleted item kept for Undo (see Deleting);
+  - `.my-cm-restore.<uuid>.<name>`: a deleted item whose Undo was asked for but could not be
+    done yet, kept until it can be brought back (see Deleting); never removed by my-cm.
   The `<uuid>` is a UUID version 7, which carries the time it was made.
 - **File names my-cm makes** come from the item's name: lower-case ASCII letters, digits and `_`
   kept, everything else (spaces, punctuation, other scripts) turned into `-`, runs of `-` made
@@ -377,12 +379,36 @@ During those seconds the item is kept **in its own folder under a hidden name**,
 
 - it is gone for everyone at once (hidden names are never read), and nothing was copied: a rename
   in the same folder is atomic and cannot fail for lack of space or cross a file system;
-- **Undo** renames it back (to a free name like it if the old one was taken meanwhile);
+- **Undo** renames it back (to a free name like it if the old one was taken meanwhile). If a
+  folder above it was renamed or moved meanwhile, it is found by its hidden name, which is
+  unique (it carries a UUID), in whichever folder of the source holds it, and comes back there.
+  Undo of several deletes brings the newest back first, so a folder deleted after an item in it
+  is back before the item; an item's Undo alone brings back such a folder first. If Undo cannot
+  be done now (the source went offline or read-only), the window says so and keeps Undo offered
+  (decided 2026-12-22: an Undo asked for is never turned into a final delete);
+- **an Undo asked for is written down on this computer before it is tried**, in the file
+  `undo-later` in my-cm's data folder (next to the default source, never in a source): one line
+  per Undo, the source's folder, the item's folder and its hidden name, each in hexadecimal; the
+  file is only this user's (mode 0600) and is replaced whole, atomically, at every change. The
+  line goes once the Undo is done or the item is nowhere in the source. So a crash, a kill or a
+  power loss after Undo was pressed loses nothing: my-cm brings the item back the next time it
+  reads that source and may write it. While a line for a source is left, or while the file
+  cannot be read, my-cm sweeps nothing in that source (an item named there could be one the
+  sweep removes); a line it cannot read is kept as it is, and a file it cannot read is never
+  rewritten;
+- when my-cm closes with an Undo still not done and the source can be written, the item is
+  renamed to `.my-cm-restore.<uuid v7>.<name>`, which no sweep removes, and is brought back at
+  the next start;
 - when Undo is no longer offered, my-cm removes it for good (never following a link inside it);
 - if my-cm stopped before that (a crash), the leftover is removed later: my-cm removes its hidden
-  leftovers older than a day (below), taking the age from the UUID v7 in the name (a rename keeps
-  a file's dates, and dates can be set by anyone). Hidden files that are not my-cm's are never
-  touched.
+  leftovers older than a week (below), taking the age from the UUID v7 in the name (a rename
+  keeps a file's dates, and dates can be set by anyone). Hidden files that are not my-cm's are
+  never touched.
+
+A folder that holds items this window deleted a moment ago and still offers to undo can be
+deleted: those hidden items are its own, not entries the user did not see, and go with the
+folder (an item whose Undo was asked for and is still waiting is not: it must stay where its Undo
+finds it).
 
 A connection is deleted only over the revision the user saw; if it changed meanwhile, the delete
 is a conflict like a save. A folder is deleted only if what it holds is what was read: before it
@@ -396,12 +422,22 @@ deletes them too, only if the folder still holds exactly those entries. Removing
 stops after a million entries in the whole tree, so a tree someone keeps filling cannot keep it
 going.
 
-Leftovers are removed when they are more than **a day** old. The age comes from the clock of the
-computer that made the leftover, and computers sharing a source do not agree on the time to the
-minute; a day is far more than any Undo and any difference between clocks, so a colleague's item
-in its 8 seconds of Undo is never removed. A leftover that cannot be removed is counted and left
-for the next time, and does not stop the others; folders are read entry by entry, without holding
-their listing.
+Leftovers are removed when they are more than **a week** old. The age comes from the clock of
+the computer that made the leftover, and computers sharing a source do not agree on the time to
+the minute; a week is far more than any Undo and any difference between clocks, so a colleague's
+item in its 8 seconds of Undo is never removed. A leftover that cannot be removed is counted and
+left for the next time, and does not stop the others; folders are read entry by entry, without
+holding their listing.
+
+**A shared source has one gap**, written down here because it cannot be closed without a server:
+the `undo-later` file protects an Undo only from this user's own sweeps. Another user's my-cm,
+sharing the source, does not know of it and sweeps a `.my-cm-deleted` item once it is old enough;
+and an Undo asked for while the source is offline cannot be renamed to its `.my-cm-restore` name
+until the source is back. So an item whose Undo was asked for on a computer that then stays away
+from the shared source for longer than the leftover age can be removed by a colleague's my-cm.
+That is why the age is a week, not a day (decided 2026-12-22): it covers a weekend or a holiday
+away from the share, and a longer age costs only that a crash's leftovers stay hidden longer
+(they take some space, and deleting the folder that holds one asks first).
 
 ## Watching for changes by others
 

@@ -2,8 +2,9 @@ import QtQuick
 import MyCm
 
 // Everything inside the main window: the frame, the title bar, the connection pane, the session
-// area and the status bar (main.png, empty-main.png). The Tab order follows the reading order:
-// title bar, pane, session area, status bar.
+// area, the in-window message and the status bar (main.png, empty-main.png, deleted.png). The
+// Tab order follows the reading order: title bar, pane (filter, tree), the pane's width handle,
+// the message while it is shown, the status bar.
 Item {
     id: view
 
@@ -62,6 +63,13 @@ Item {
             onStepped: (steps) => Shell.stepPane(steps)
             onToMinimum: Shell.paneToMinimum()
             onToMaximum: Shell.paneToMaximum()
+        }
+
+        MessageBar {
+            id: message
+            objectName: "message"
+            anchors { horizontalCenter: content.horizontalCenter; bottom: statusBar.top; bottomMargin: Theme.messageMargin }
+            width: Math.min(implicitWidth, content.width - 2 * Theme.space16)
         }
 
         StatusBar {

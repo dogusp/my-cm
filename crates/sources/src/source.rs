@@ -45,7 +45,8 @@ use crate::fsops::{
 };
 use crate::names::{
     CONNECTION_SUFFIX, FOLDER_FILE, ItemPath, MAX_PATH_BYTES, connection_file_names,
-    folder_dir_names, is_hidden, is_stale_leftover, is_valid_component, temp_name, trash_name,
+    deleted_original, folder_dir_names, is_hidden, is_stale_leftover, is_valid_component,
+    restore_name, restore_original, temp_name, trash_name,
 };
 use crate::watch::FsKind;
 
@@ -60,10 +61,14 @@ pub const MAX_PROBLEMS: usize = 1000;
 /// The deepest folder read whatever [`Limits::max_depth`] says: the scan keeps one open folder
 /// per level, and this keeps that far from any limit on open files.
 const HARD_MAX_DEPTH: usize = 64;
-/// How old a leftover of ours must be before [`Source::sweep_leftovers`] removes it: a day. Its
+/// How old a leftover of ours must be before [`Source::sweep_leftovers`] removes it: a week. Its
 /// age comes from the clock of the computer that made it, and computers sharing a source do not
-/// agree on the time to the minute; a day is far more than any Undo and any clock difference.
-pub const LEFTOVER_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+/// agree on the time to the minute; a week is far more than any Undo and any clock difference.
+/// It is a week, not a day (decided 2026-12-22, `docs/source-format.md` "Deleting"): another
+/// user's my-cm sweeps a shared source too, and an Undo asked for on a computer that then lost
+/// the source (a laptop away from the share over a weekend or a holiday) is held only by that
+/// age; the cost of a longer one is only that a crash's leftovers stay hidden a little longer.
+pub const LEFTOVER_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// The bounds of a source (ARCHITECTURE section 3.1). A shared source may be written by anyone
 /// with access to it; these keep a hostile or broken one from using unbounded memory or time.
@@ -203,6 +208,15 @@ pub struct Saved {
     pub synced: bool,
 }
 
+/// What [`Source::restore_kept`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Restored {
+    /// Where the items brought back are now.
+    pub restored: Vec<ItemPath>,
+    /// Items that could not be brought back yet; they stay kept, and are tried again next time.
+    pub failed: usize,
+}
+
 /// What [`Source::sweep_leftovers`] did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Swept {
@@ -306,6 +320,13 @@ impl Deleted {
     pub fn path(&self) -> ItemPath {
         self.parent.join(&self.original)
     }
+
+    /// The folder it is in, and its hidden name there: what to keep, outside the source, to
+    /// bring it back later with [`Source::undo_hidden`] (after my-cm was closed while the
+    /// source could not be written).
+    pub fn hidden(&self) -> (&ItemPath, &str) {
+        (&self.parent, &self.hidden)
+    }
 }
 
 /// The cached state of one item.
@@ -355,6 +376,9 @@ struct Scan {
     dropped: HashMap<ItemPath, Dropped>,
     /// Entries the tree does not show, collected when a folder is read before it is deleted.
     unshown: Option<UnshownList>,
+    /// Hidden entries that are the caller's own deleted items, still held for Undo: they go
+    /// with the folder, and are not counted as unshown.
+    own: Vec<ItemPath>,
     /// Entries looked at so far.
     seen: usize,
     /// Items found so far.
@@ -552,7 +576,10 @@ impl Source {
                 continue;
             };
             if is_hidden(name) {
-                scan.unshown(path.join(name).as_str());
+                let hidden = path.join(name);
+                if !scan.own.contains(&hidden) {
+                    scan.unshown(hidden.as_str());
+                }
                 continue;
             }
             if !is_valid_component(name) {
@@ -1365,6 +1392,18 @@ impl Source {
         path: &ItemPath,
         accepted: Option<&Unshown>,
     ) -> Result<Deleted, WriteError> {
+        self.delete_folder_holding(path, accepted, &[])
+    }
+
+    /// [`Source::delete_folder`] for a folder that holds items the caller deleted itself and
+    /// still holds for Undo (`own`): they are not entries the user did not see, and go with the
+    /// folder. Bringing the folder back brings them back where they were, for their own Undo.
+    pub fn delete_folder_holding(
+        &mut self,
+        path: &ItemPath,
+        accepted: Option<&Unshown>,
+        own: &[Deleted],
+    ) -> Result<Deleted, WriteError> {
         if path.is_root() || !matches!(self.item(path), Some(Item::Folder(_))) {
             return Err(WriteError::NotFound);
         }
@@ -1385,6 +1424,11 @@ impl Source {
         // Read what it holds now, as a refresh would, and compare with what was read.
         let mut now = Scan::new();
         now.unshown = Some(UnshownList::default());
+        now.own = own
+            .iter()
+            .filter(|deleted| deleted.parent.starts_with(path))
+            .map(|deleted| deleted.parent.join(&deleted.hidden))
+            .collect();
         self.load_folder(folder_dir.as_fd(), path, &mut now)?;
         self.scan_dir(folder_dir.as_fd(), path, &mut now)?;
         drop(folder_dir);
@@ -1468,8 +1512,29 @@ impl Source {
     }
 
     /// Brings a deleted item back, under its old name, or a free one like it if that was taken
-    /// meanwhile. Returns where it is.
-    pub fn undo_delete(&mut self, deleted: Deleted) -> Result<ItemPath, WriteError> {
+    /// meanwhile. Returns where it is. It takes the item by reference: when it fails (the source
+    /// is offline or read-only, no free name is left), the caller still holds it, to try again
+    /// or to [`Source::keep_for_restore`] it. If someone renamed or moved a folder above it
+    /// meanwhile, it is found by its hidden name, which is unique, and comes back there;
+    /// [`WriteError::NotFound`] means it is nowhere in the source any more.
+    pub fn undo_delete(&mut self, deleted: &Deleted) -> Result<ItemPath, WriteError> {
+        match self.undo_in_place(deleted) {
+            Err(WriteError::NotFound) => {}
+            done => return done,
+        }
+        match self.find_hidden(&deleted.parent, &deleted.hidden)? {
+            Some((parent, is_folder)) if parent != deleted.parent => self.undo_in_place(&Deleted {
+                parent,
+                original: deleted.original.clone(),
+                hidden: deleted.hidden.clone(),
+                is_folder,
+            }),
+            _ => Err(WriteError::NotFound),
+        }
+    }
+
+    /// [`Source::undo_delete`] in the folder the item was deleted in.
+    fn undo_in_place(&mut self, deleted: &Deleted) -> Result<ItemPath, WriteError> {
         let root = self.root_for_write()?;
         let dir = open_path(root.as_fd(), &deleted.parent).map_err(not_found)?;
         let stem = deleted
@@ -1513,6 +1578,160 @@ impl Source {
         )))
     }
 
+    /// Keeps a deleted item whose Undo was asked for but could not be done (the source was
+    /// offline or read-only, no free name was left): it is renamed to a name that
+    /// [`Source::sweep_leftovers`] never removes, and [`Source::restore_kept`] brings it back
+    /// when the source can be written again. Returns the item under its new name, for a later
+    /// [`Source::undo_delete`]; on failure the item is still under its old name.
+    pub fn keep_for_restore(&mut self, deleted: &Deleted) -> Result<Deleted, WriteError> {
+        let Some(kept) = restore_name(&deleted.hidden) else {
+            // Already kept.
+            return Ok(deleted.clone());
+        };
+        let root = self.root_for_write()?;
+        let dir = open_path(root.as_fd(), &deleted.parent).map_err(not_found)?;
+        match fsops::rename_noreplace(dir.as_fd(), &deleted.hidden, dir.as_fd(), &kept) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Err(WriteError::NotFound);
+            }
+            Err(error) => return Err(write_error(error)),
+        }
+        if fsops::sync_dir(dir.as_fd()).is_err() {
+            tracing::debug!("a folder could not be synced after a deleted item was kept");
+        }
+        Ok(Deleted {
+            hidden: kept,
+            ..deleted.clone()
+        })
+    }
+
+    /// Brings back the deleted item called `hidden` in the folder `parent` (what
+    /// [`Deleted::hidden`] gave), as [`Source::undo_delete`] does; if a folder above it was
+    /// renamed or moved meanwhile, it is found by its name, which is unique, in any folder read.
+    /// A name that is not a deleted item's is refused with [`WriteError::NotFound`], as is one
+    /// that is nowhere any more.
+    pub fn undo_hidden(&mut self, parent: &ItemPath, hidden: &str) -> Result<ItemPath, WriteError> {
+        let original = match deleted_original(hidden) {
+            Some(original)
+                if is_valid_component(hidden)
+                    && is_valid_component(original)
+                    && !is_hidden(original) =>
+            {
+                original.to_owned()
+            }
+            _ => return Err(WriteError::NotFound),
+        };
+        let Some((parent, is_folder)) = self.find_hidden(parent, hidden)? else {
+            return Err(WriteError::NotFound);
+        };
+        self.undo_delete(&Deleted {
+            parent,
+            original,
+            hidden: hidden.to_owned(),
+            is_folder,
+        })
+    }
+
+    /// Where the deleted item called `hidden` is now, and whether it is a folder: in `parent`,
+    /// where it was deleted, or, if someone renamed or moved a folder above it meanwhile, in
+    /// whichever folder holds that name (it is unique: it carries a UUID), looked for in the
+    /// folders read, then once more after reading the source again. `None` when none holds it.
+    fn find_hidden(
+        &mut self,
+        parent: &ItemPath,
+        hidden: &str,
+    ) -> Result<Option<(ItemPath, bool)>, WriteError> {
+        {
+            let root = self.root_for_write()?;
+            match open_path(root.as_fd(), parent) {
+                Ok(dir) => {
+                    if let Some(stat) = stat_entry(dir.as_fd(), hidden).map_err(write_error)? {
+                        return Ok(Some((
+                            parent.clone(),
+                            file_type(&stat) == FileType::Directory,
+                        )));
+                    }
+                }
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(write_error(error)),
+            }
+        }
+        for read_again in [false, true] {
+            if read_again {
+                self.refresh();
+            }
+            let root = self.root_for_write()?;
+            for path in self.dirs.iter().filter(|path| *path != parent) {
+                // A folder that cannot be opened now is passed over.
+                let Ok(dir) = open_path(root.as_fd(), path) else {
+                    continue;
+                };
+                if let Ok(Some(stat)) = stat_entry(dir.as_fd(), hidden) {
+                    return Ok(Some((
+                        path.clone(),
+                        file_type(&stat) == FileType::Directory,
+                    )));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// Brings back every item kept by [`Source::keep_for_restore`] in the folders read, as
+    /// [`Source::undo_delete`] does. An item that cannot be brought back yet is counted and
+    /// stays kept.
+    pub fn restore_kept(&mut self) -> Result<Restored, WriteError> {
+        let root = self.root_for_write()?;
+        let mut found = Vec::new();
+        let mut budget = self.limits.max_entries;
+        for path in &self.dirs {
+            let Ok(dir) = open_path(root.as_fd(), path) else {
+                continue;
+            };
+            let mut looked = 0usize;
+            let listed = fsops::each_name(dir.as_fd(), budget, |raw| {
+                looked += 1;
+                let Ok(name) = std::str::from_utf8(raw) else {
+                    return;
+                };
+                // The name may be anyone's who can write the folder: only one that brings
+                // back an item under a name an item may have is taken.
+                let Some(original) = restore_original(name)
+                    .filter(|original| is_valid_component(original) && !is_hidden(original))
+                else {
+                    return;
+                };
+                let is_folder = matches!(
+                    stat_entry(dir.as_fd(), name),
+                    Ok(Some(stat)) if file_type(&stat) == FileType::Directory
+                );
+                found.push(Deleted {
+                    parent: path.clone(),
+                    original: original.to_owned(),
+                    hidden: name.to_owned(),
+                    is_folder,
+                });
+            });
+            budget = budget.saturating_sub(looked);
+            if matches!(listed, Ok(true)) {
+                break;
+            }
+        }
+        drop(root);
+        let mut restored = Restored::default();
+        for deleted in found {
+            match self.undo_delete(&deleted) {
+                Ok(path) => restored.restored.push(path),
+                Err(error) => {
+                    tracing::debug!("a kept item could not be brought back yet: {error}");
+                    restored.failed += 1;
+                }
+            }
+        }
+        Ok(restored)
+    }
+
     /// Removes a deleted item for good. Once it is removed this succeeds, even if the folder
     /// could not be synced to disk afterwards (at worst a crash brings the hidden item back, and
     /// the next sweep removes it).
@@ -1531,7 +1750,7 @@ impl Source {
         Ok(())
     }
 
-    /// Removes my-cm's own leftovers older than [`LEFTOVER_AGE`] (a day) in every folder read:
+    /// Removes my-cm's own leftovers older than [`LEFTOVER_AGE`] (a week) in every folder read:
     /// deleted items whose Undo ended without [`Source::finish_delete`] (a crash), and temporary
     /// files of interrupted writes. Their age comes from the UUID v7 in their names, never from
     /// the file's dates. A leftover that cannot be removed is counted and left; the sweep goes on
@@ -1623,6 +1842,7 @@ impl Scan {
             problems_not_listed: 0,
             dropped: HashMap::new(),
             unshown: None,
+            own: Vec::new(),
             seen: 0,
             items: 0,
             stopped: false,

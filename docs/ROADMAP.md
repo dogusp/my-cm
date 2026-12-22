@@ -51,15 +51,37 @@ confined, and CI is green.
     screen readers (`cpp/treerow.h`, `cpp/qtprivate.cpp`), the WAI-ARIA tree keyboard with
     type-ahead, the filter, the context menu, rename (F2), duplicate (Ctrl+D), copy the
     address, delete with Undo in the in-window message, empty states, light and dark.
-  - [ ] The editor (`editor.png`, `editor-rdp.png`, `editor-tunnels.png` are drawn; its
-    Terminal, Files and Advanced pages are not), and with it New connection, Edit (Alt+Enter)
-    and the empty state's buttons.
-  - [ ] Move to and Copy to another source: their folder and source pickers are not drawn.
+  - [ ] The editor (`editor.png`, `editor-rdp.png`, `editor-tunnels.png`, and its Terminal,
+    Files and Advanced pages drawn and approved 2026-12-22: DESIGN "The M2 screens"), and with
+    it New connection, Edit (Alt+Enter) and the empty state's buttons. Per-user overrides
+    (appearance and habits) go to local state keyed by (source, id), never into the file;
+    keep-alive 30 s × 3 by default; no connect timeout or algorithm lists per connection.
+  - [ ] Move to and Copy to another source (`move-to.png`, approved 2026-12-22): no move or
+    copy held for an offline source; a connection others use as their jump host listed before
+    a move to another source, with Copy here as the default (see `crates/core` below).
+  - [ ] Names once per folder (decided 2026-12-22, DESIGN "Names"; the model and
+    `crates/sources` allow duplicates today): compare names in NFC under full, locale-free case
+    folding, write names in NFC; refuse a taken name in rename, new, duplicate ("(copy 2)"),
+    move and copy; imports add " (2)"; a duplicate written by someone else is loaded and marked
+    "same name as another", never refused or renamed. Unicode normalisation and case folding
+    need a dependency, chosen by ARCHITECTURE 9 (maturity, licence, advisories) and kept in
+    step with the Unicode version of the rest. Tests: canonical-equivalent and case variants
+    (property test), the Turkish dotted and dotless I under the default folding, a share holding
+    a duplicate.
   - [ ] Sessions from the tree (Open, Open beside, Connect as someone else; M3) and the
     session marks fed by the session manager.
   - [ ] Sources other than the default (the settings screen) and the status bar's source text.
-  - [ ] Deleting a folder that holds files my-cm does not show: refused with a message now; a
-    confirmation listing them needs a drawing.
+    Adding and moving a source as decided 2026-12-22 (DESIGN "Adding and moving a source"): a
+    local source id kept in the settings, so local state survives a move; the name filled from
+    the folder and edited in place; an existing my-cm folder opened as it is, an empty one made
+    a new source, unknown files left alone, a folder that is, holds or lies inside a source
+    refused; Move… copies to an empty folder, verifies each copy by content, then switches, and
+    never deletes the old folder.
+  - [ ] Deleting a folder that holds files my-cm does not show: refused with a message now; the
+    confirmation listing them (`delete-folder.png`) was approved 2026-12-22 and is to be built.
+  - [ ] Draw, owner approves, then build: the approval card's "Allowed on … · Withdraw" state
+    and the approval question at connect time, with the credential questions asked at connect
+    time (DESIGN "Not drawn yet").
 - The vault: format spec (`docs/VAULT-FORMAT.md`) with test vectors, first start, unlock, lock on
   idle and screen lock, Secret Service unlock, credentials settings, credential names and their
   set-up (DESIGN `credentials.png`, `setup-name.png`).
@@ -108,6 +130,15 @@ confined, and CI is green.
 - HashiCorp Vault SSH certificate signing.
 - The terminal: the chosen core, GPU-drawn grid, selection, copy and paste, search, split,
   scrollback, links, bracketed paste, mouse, OSC 52 policy, the hostile-output corpus.
+  - [ ] The paste rule of 2026-12-22 (ARCHITECTURE 4.4): `crates/terminal-wire` `paste.rs`
+    also always reviews invisible characters (Default_Ignorable_Code_Point except ZWJ, ZWNJ
+    and the variation selectors), and separates the line-break question, which the user's own
+    setting can switch off, from the cases that cannot be; tests for each case.
+  - [ ] SSH keep-alive on by default, 30 s × 3 (ARCHITECTURE 4.1), per connection.
+  - [ ] Draw, owner approves, then build: the Settings pages not drawn yet, Settings › Terminal
+    first (the defaults the editor's Terminal page follows), with the place of the connect
+    timeout (one value, 15 s, 5 to 120 s), which then sets the broker's `Timeouts::connect`
+    and `attempt` (ARCHITECTURE 2.2).
 - Connecting steps, errors, lost sessions (DESIGN connecting and failing screens).
 - Live tests: OpenSSH (several versions), Dropbear, hostile servers.
 
@@ -122,12 +153,15 @@ confined, and CI is green.
 - RDP sessions on IronRDP: NLA, certificate pinning, graphics with the codecs the M0 audit lists,
   the gaps written by us and sent upstream (EGFX/H.264, RD Gateway, display control and
   multi-monitor, audio, clipboard, drive redirection), keyboard grab and Right Ctrl, full screen.
+- [ ] Draw, owner approves, then build: the RDP editor's Performance and Advanced pages (DESIGN
+  "Not drawn yet").
 - Live tests against xrdp and a Windows Server evaluation VM.
 
 ## M6: VNC
 
 - Our RFB client: Raw, CopyRect, Tight, ZRLE, cursor and desktop size, VeNCrypt, RA2; scale,
   view only, clipboard.
+- [ ] Draw, owner approves, then build: the VNC editor's pages (DESIGN "Not drawn yet").
 - Live tests against TigerVNC and x11vnc.
 
 ## M7: finishing
@@ -207,9 +241,30 @@ Findings that are neither credential, security, data-loss nor crash problems wai
 - [x] The in-process mutex is held during the 10 s `flock` retries, so a second thread can wait
   about 20 s before `Busy`: one deadline for both.
 
+**`app` (connection pane, deletes and Undo; review of 2026-12-22)**
+- [ ] L2: a message can outlive the item it offers Undo for: when a waiting Undo is done by
+  itself (`library.rs:927` `retry_undos`, once the source can be written again), the
+  "could not be brought back" message still shows Undo for it; drop the restored ticket from the
+  message (and its text) when `Outcome::Restored` comes (`bridge/tree.rs:397`,
+  `view/message.rs`).
+- [ ] L3: a joined "could not be brought back" message shows only the newest reason for all its
+  items (`view/message.rs:175` `undo_failed`); keep one reason per item, or say the reasons
+  differ.
+- [ ] L6: while an Undo kept for later keeps failing, every retry reads the kept file and lists
+  every folder again (`library.rs:797` `recover`, `restore_kept` at `library.rs:837`, called from
+  `retry_undos` at `library.rs:927`); remember that nothing changed since the last try.
+- [ ] L9: items brought back at start (Undos kept from the last run) come back silently, with a
+  log line only (`library.rs:887`); say so in the window ("web-01 was brought back, as asked
+  before my-cm closed").
+
 **`crates/core` (to do when the core uses sources)**
 - [ ] Jumps name a connection id "in any source", but ids are unique only within a source: decide
   how a jump names its source, and put the resolved (source, id) into the powers digest.
+- [ ] M2, with the item above (decided 2026-12-22, DESIGN "Move to and Copy to another
+  source"): find the connections that use an item as their jump host, so Move to can list them
+  before a move to another source (Copy here the default); mark a connection whose jump host is
+  not found ("jump host not found" in the tree and the editor) whatever removed it, and stop its
+  connecting at that step, never skipping the jump or taking another connection of that name.
 - [ ] The credential-to-host binding (ARCHITECTURE 10.3) also covers the RDP gateway host, which
   receives the connection's credential by default.
 - `crates/vault`: after a recovery from the backup, when the damaged vault file had a keyring

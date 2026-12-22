@@ -188,6 +188,17 @@ skeleton.
     replacing it means typing the host's name.
   - In-window messages with Undo; desktop notifications through the portal only while my-cm is not
     in front, never quoting server output; text from a server or a shared source is shown plain.
+- **The M2 screens, approved by the owner** (2026-12-22): `editor-terminal`, `editor-files`,
+  `editor-advanced`, `move-to`, `delete-folder`, with the owner's answers (DESIGN "The M2
+  screens"): the line-break paste question can be switched off per user, large, invisible,
+  direction and hidden-cell pastes are always reviewed; only settings that change the server's
+  behaviour go into a connection, habits stay on this computer; keep-alive 30 s × 3, one global
+  connect timeout (15 s), no algorithm lists; moves and copies into an offline source are not
+  held; a jump host's dependents are listed before a move, Copy is the default, a missing jump
+  host is marked, never broken silently; a name is used once per folder (NFC, case folded);
+  adding a source names it from the folder, moving one copies, verifies and never deletes the
+  old folder; the approval card's states and the RDP, VNC and Settings pages still to draw are
+  drawn and approved at their own step.
 
 ## Open decisions (with the owner, 2026-12-16)
 

@@ -116,6 +116,28 @@ async fn a_burst_of_changes_is_one_notice() {
     assert!(again.is_err(), "the burst gave a second notice: {again:?}");
 }
 
+/// A caller that stops waiting while a burst is still being gathered (a `select!` taking
+/// another branch) loses nothing: the next wait gives the notice (the review's probe, 2026-12-22).
+#[tokio::test]
+async fn a_wait_given_up_during_a_burst_keeps_its_notice() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = Source::open(dir.path());
+    let mut watcher = Watcher::new(dir.path(), WatchMethod::Inotify).unwrap();
+    watcher.watch(source.directories()).unwrap();
+    write_connection(dir.path(), "web.toml", "web");
+    // Long enough to read the events, too short for the 200 ms quiet time to pass.
+    let given_up = tokio::time::timeout(Duration::from_millis(60), watcher.changed()).await;
+    assert!(
+        given_up.is_err(),
+        "the notice came before the quiet time: {given_up:?}"
+    );
+    let notice = tokio::time::timeout(PATIENCE, watcher.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(notice, Notice::Changed);
+}
+
 #[tokio::test]
 async fn polling_finds_changes_on_its_timer() {
     let dir = tempfile::tempdir().unwrap();

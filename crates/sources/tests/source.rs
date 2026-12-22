@@ -605,7 +605,7 @@ fn delete_keeps_the_file_hidden_until_undo_or_finish() {
     assert_eq!(source.refresh(), []);
     assert_eq!(source.items().count(), 0);
 
-    let restored = source.undo_delete(deleted).unwrap();
+    let restored = source.undo_delete(&deleted).unwrap();
     assert_eq!(restored, saved.path);
     assert_eq!(fs::read(dir.path().join("web-02.toml")).unwrap(), original);
     assert_eq!(connections(&source), ["web-02.toml"]);
@@ -630,8 +630,188 @@ fn undo_after_the_name_was_taken_uses_a_free_one() {
     source
         .create_connection(&ItemPath::root(), &connection("web"))
         .unwrap();
-    assert_eq!(source.undo_delete(deleted).unwrap(), path("web-2.toml"));
+    assert_eq!(source.undo_delete(&deleted).unwrap(), path("web-2.toml"));
     assert_eq!(source.items().count(), 2);
+}
+
+/// An Undo that cannot be done (the folder is read-only now) loses nothing: the item is still
+/// held, it is kept under a name the sweep never removes, and it comes back once the folder can
+/// be written again.
+#[test]
+fn an_undo_that_fails_keeps_the_item_until_it_can_come_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut source = Source::open(dir.path());
+    let folder = source
+        .create_folder(&ItemPath::root(), &Folder::new(Name::new("Web").unwrap()))
+        .unwrap();
+    source
+        .create_connection(&folder, &connection("web-01"))
+        .unwrap();
+    let saved = source
+        .create_connection(&ItemPath::root(), &connection("db"))
+        .unwrap();
+    let file = source
+        .delete_connection(&saved.path, &saved.revision)
+        .unwrap();
+    let folder_deleted = source.delete_folder(&folder, None).unwrap();
+
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o500)).unwrap();
+    source.refresh();
+    assert!(source.undo_delete(&file).is_err(), "a read-only folder");
+    assert!(source.keep_for_restore(&file).is_err());
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    source.refresh();
+
+    let kept = source.keep_for_restore(&file).unwrap();
+    let kept_folder = source.keep_for_restore(&folder_deleted).unwrap();
+    assert_eq!(kept.path(), saved.path);
+    assert_eq!(source.keep_for_restore(&kept).unwrap(), kept, "kept once");
+    let names = hidden_entries(dir.path());
+    assert_eq!(names.len(), 2);
+    assert!(
+        names.iter().all(|n| n.starts_with(".my-cm-restore.")),
+        "{names:?}"
+    );
+    assert_eq!(source.items().count(), 0);
+    // The sweep leaves them, whatever their age.
+    source.sweep_leftovers().unwrap();
+    assert_eq!(hidden_entries(dir.path()).len(), 2);
+    drop(kept_folder);
+
+    // A new start of my-cm brings them back.
+    let mut later = Source::open(dir.path());
+    let restored = later.restore_kept().unwrap();
+    assert_eq!(restored.failed, 0);
+    let mut back = restored.restored.clone();
+    back.sort();
+    assert_eq!(back, [path("db.toml"), path("web")]);
+    assert_eq!(connections(&later), ["db.toml", "web/web-01.toml"]);
+    assert!(hidden_entries(dir.path()).is_empty());
+
+    // A name made by someone else to bring back something under a name no item may have is
+    // left alone.
+    let odd = ".my-cm-restore.0193b2c4-5d6e-7f80-9a1b-2c3d4e5f6a7b...";
+    fs::write(dir.path().join(odd), "x").unwrap();
+    let restored = later.restore_kept().unwrap();
+    assert!(restored.restored.is_empty());
+    assert_eq!(hidden_entries(dir.path()), [odd]);
+}
+
+/// A deleted item can be brought back by its hidden name alone, by a later run of my-cm that
+/// kept that name (outside the source) when it could not write the source.
+#[test]
+fn a_deleted_item_comes_back_by_its_hidden_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut source = Source::open(dir.path());
+    let folder = source
+        .create_folder(&ItemPath::root(), &Folder::new(Name::new("Web").unwrap()))
+        .unwrap();
+    source
+        .create_connection(&folder, &connection("web-01"))
+        .unwrap();
+    let deleted = source.delete_folder(&folder, None).unwrap();
+    let (parent, hidden) = deleted.hidden();
+    let (parent, hidden) = (parent.clone(), hidden.to_owned());
+    drop(deleted);
+
+    let mut later = Source::open(dir.path());
+    assert!(matches!(
+        later.undo_hidden(&parent, ".not-ours"),
+        Err(WriteError::NotFound)
+    ));
+    assert!(matches!(
+        later.undo_hidden(&parent, "web"),
+        Err(WriteError::NotFound)
+    ));
+    assert_eq!(later.undo_hidden(&parent, &hidden).unwrap(), path("web"));
+    assert_eq!(connections(&later), ["web/web-01.toml"]);
+    assert!(matches!(
+        later.undo_hidden(&parent, &hidden),
+        Err(WriteError::NotFound)
+    ));
+}
+
+/// A folder is deleted right after an item in it: the item's own hidden name is not an entry
+/// the user did not see. Undoing the folder, then the item, brings both back.
+#[test]
+fn a_folder_holding_an_item_just_deleted_is_deleted_with_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut source = Source::open(dir.path());
+    let folder = source
+        .create_folder(&ItemPath::root(), &Folder::new(Name::new("Web").unwrap()))
+        .unwrap();
+    let saved = source
+        .create_connection(&folder, &connection("web-01"))
+        .unwrap();
+    source
+        .create_connection(&folder, &connection("web-02"))
+        .unwrap();
+    let item = source
+        .delete_connection(&saved.path, &saved.revision)
+        .unwrap();
+    // Anyone else's hidden entry is still one the user did not see.
+    assert!(matches!(
+        source.delete_folder(&folder, None),
+        Err(WriteError::Conflict(Conflict::UnshownEntries(_)))
+    ));
+    let deleted = source
+        .delete_folder_holding(&folder, None, std::slice::from_ref(&item))
+        .unwrap();
+    assert_eq!(source.items().count(), 0);
+
+    // Newest first: the folder, then the item in it.
+    source.undo_delete(&deleted).unwrap();
+    let (parent, hidden) = item.hidden();
+    source.undo_hidden(parent, hidden).unwrap();
+    assert_eq!(connections(&source), ["web/web-01.toml", "web/web-02.toml"]);
+}
+
+/// Someone renamed the folder above a deleted item: its Undo finds it by its unique name.
+#[test]
+fn undo_finds_an_item_whose_folder_was_renamed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut source = Source::open(dir.path());
+    let folder = source
+        .create_folder(&ItemPath::root(), &Folder::new(Name::new("Web").unwrap()))
+        .unwrap();
+    let saved = source
+        .create_connection(&folder, &connection("web-01"))
+        .unwrap();
+    let item = source
+        .delete_connection(&saved.path, &saved.revision)
+        .unwrap();
+    fs::rename(dir.path().join("web"), dir.path().join("frontend")).unwrap();
+    // Not read since: the folder is found by reading the source again.
+    assert_eq!(
+        source.undo_delete(&item).unwrap(),
+        path("frontend/web-01.toml")
+    );
+    assert!(matches!(
+        source.undo_delete(&item),
+        Err(WriteError::NotFound)
+    ));
+
+    // The same for an Undo kept by its name.
+    let saved = source
+        .item(&path("frontend/web-01.toml"))
+        .and_then(|item| match item {
+            Item::Connection(c) => Some(c.revision),
+            Item::Folder(_) => None,
+        })
+        .unwrap();
+    let item = source
+        .delete_connection(&path("frontend/web-01.toml"), &saved)
+        .unwrap();
+    fs::rename(dir.path().join("frontend"), dir.path().join("web")).unwrap();
+    let (parent, hidden) = item.hidden();
+    assert_eq!(
+        source.undo_hidden(parent, hidden).unwrap(),
+        path("web/web-01.toml")
+    );
+    assert!(matches!(
+        source.undo_hidden(parent, hidden),
+        Err(WriteError::NotFound)
+    ));
 }
 
 #[test]
@@ -652,7 +832,7 @@ fn a_folder_is_deleted_with_everything_in_it_and_comes_back() {
 
     let deleted = source.delete_folder(&folder, None).unwrap();
     assert_eq!(source.items().count(), 0);
-    source.undo_delete(deleted).unwrap();
+    source.undo_delete(&deleted).unwrap();
     assert_eq!(connections(&source), ["production/db.toml"]);
 
     let deleted = source.delete_folder(&folder, None).unwrap();

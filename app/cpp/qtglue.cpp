@@ -6,6 +6,7 @@
 #include <QtCore/QPointer>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
+#include <QtGui/QClipboard>
 #include <QtGui/QFont>
 #include <QtGui/QFontDatabase>
 #include <QtGui/QGuiApplication>
@@ -195,6 +196,8 @@ rust::String load_fonts()
 
 bool load_main_window(QQmlApplicationEngine &engine)
 {
+    // Before any item exists, so every tree row's accessible carries its level.
+    install_accessibility();
     engine.loadFromModule("MyCm", "Main");
     const QList<QObject *> roots = engine.rootObjects();
     if (roots.isEmpty())
@@ -296,6 +299,17 @@ void close_main_window()
 bool qt_private_api_matches()
 {
     return qtprivate::runtimeMatches();
+}
+
+void install_accessibility()
+{
+    qtprivate::installTreeRowAccessibility();
+}
+
+void set_clipboard_text(rust::Str text)
+{
+    if (QClipboard *clipboard = QGuiApplication::clipboard())
+        clipboard->setText(fromRust(text));
 }
 
 } // namespace mycm

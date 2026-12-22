@@ -2,3 +2,4 @@
 
 pub(crate) mod qtglue;
 pub mod shell;
+pub mod tree;

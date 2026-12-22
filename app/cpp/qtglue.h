@@ -48,6 +48,13 @@ void close_main_window();
 // Whether the running Qt is the minor version cpp/qtprivate.cpp was built for.
 bool qt_private_api_matches();
 
+// Makes screen readers get the connection tree's levels (cpp/qtprivate.cpp). Once, after the
+// application object exists, before the first window; load_main_window does it.
+void install_accessibility();
+
+// Puts `text` on the clipboard (the "Copy the address" of the connection menu). On the Qt thread.
+void set_clipboard_text(rust::Str text);
+
 // Ends an X11 startup notification without raising the window (a request my-cm ignores still
 // stops the launcher's "starting" feedback). Does nothing outside X11.
 void end_startup_notification(rust::Str startup_remove);

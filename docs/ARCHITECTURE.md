@@ -108,7 +108,9 @@ at most 16 lookups at a time, the helper killed when the lookup is cancelled or 
 `AI_ADDRCONFIG`, which breaks `localhost` on machines without a global
 address), a 50 ms resolution delay, IPv6 first with the families interleaved, a 250 ms delay
 between attempts. Timeouts: 10 s to resolve, 15 s to connect (the DESIGN's "timed out after
-15 s"). At most 16 addresses per family; addresses that are not one host (`0.0.0.0`, `::`,
+15 s"); the connect timeout is one value for all connections in Settings, 5 to 120 s, never per
+connection (2026-12-22: above 120 s Linux's own SYN retries have given up). At most 16
+addresses per family; addresses that are not one host (`0.0.0.0`, `::`,
 multicast, broadcast: how DNS blockers answer) are never connected to. Host names are checked
 before resolving: dotted-quad IPv4 only (shorthands such as `127.1` that the C library would read
 as addresses are refused), IPv6 with a zone only where a zone means something (link-local, and
@@ -355,7 +357,12 @@ All paths follow the XDG base directories.
 A source is a folder. Every connection is one file `<name>.toml`; every folder is a directory with
 an optional `folder.toml` (description, defaults inherited by its connections). Each file carries
 `format = 1`, a stable `id` (UUID v7, so a rename or move keeps history and local state), and only
-non-secret fields: a credential is named (`credential = "team-deploy"`), never stored.
+non-secret fields: a credential is named (`credential = "team-deploy"`), never stored. Only what
+changes how the server behaves is a connection field (terminal type, SFTP start folder,
+keep-alive, the SSH Advanced fields); appearance and habits (font size, colours, cursor,
+scrollback, bell, copy on select, the paste question, hidden files, download folder) are
+per-user overrides in local state, so one person's choices never change a team's file
+(2026-12-22, DESIGN "The M2 screens").
 
 - **Writes are atomic**: a temporary file in the same directory, `fsync`, `rename`, `fsync` of the
   directory. File names are derived from the connection name, restricted to a safe character set.
@@ -364,7 +371,22 @@ non-secret fields: a credential is named (`credential = "team-deploy"`), never s
   content hash is remembered; a file that changed while the user edits the same connection opens
   the conflict screen (DESIGN, `conflict.png`); nothing is overwritten silently.
 - **Unreachable sources** keep their last read connections, marked offline and read-only, until
-  they come back.
+  they come back. A move or copy between sources is never held for an offline one (2026-12-22):
+  it writes one source and deletes from the other, and half done it would leave the connection
+  in both or in neither; the user is told to try again.
+- **Names** (2026-12-22): a name is used once per folder (connections and folders together) and
+  once among the sources, compared after NFC normalisation under Unicode's full, locale-free
+  case folding; my-cm writes names in NFC. Imports add " (2)" to a colliding name. A duplicate
+  someone else wrote into a shared folder is loaded, marked and left to the user to rename,
+  never refused or renamed silently (DESIGN "Names").
+- **A source is known by a local id** (UUID v7, in the settings with its folder and name), not
+  by its path, so local state keyed by (source, id) survives moving the source (2026-12-22).
+  Adding a folder that is already a source, inside one or holding one is refused. Moving a
+  source copies everything to an empty folder, verifies each copy by content, then switches;
+  the old folder is never deleted by my-cm (DESIGN "Adding and moving a source").
+- **A jump host that is not found** (moved to another source, deleted, changed by someone else)
+  is reported on every connection that names it and stops their connecting at that step; a jump
+  is never skipped and never resolved to another connection of the same name (2026-12-22).
 - **Limits**: files over 64 KiB, nesting deeper than 32 folders and sources over 100,000 items are
   refused with a message; unknown keys are kept on rewrite (forward compatibility) and shown in
   Advanced.
@@ -425,7 +447,9 @@ What we add, measured as necessary:
 - **A client handler that refuses every channel the server opens unasked**: russh's default
   accepted all six kinds from a hostile server; ours refused them live.
 - **A timeout around connect, key exchange and authentication**: russh has none (a frozen server
-  was still waited for after 20 s). Keep-alives end a frozen session (measured 5.8 s at 2 s × 2).
+  was still waited for after 20 s). Keep-alives end a frozen session (measured 5.8 s at 2 s × 2);
+  they are on by default, every 30 s, ending the session after 3 unanswered (2026-12-22), where
+  OpenSSH's default is off and NAT routers and firewalls then drop idle sessions silently.
 - X11 cookie substitution; FIDO keys through ssh-agent first (supported by russh's signature
   format, to be tested with a hardware key), directly later.
 - Fuzz targets for russh's packet and key parsing (upstream has none), offered upstream with the
@@ -495,7 +519,9 @@ text and the files that came with it only: nothing on this computer is opened fo
 passes, its errors quote none of its text, and every `%`, `${}` or `~` expansion is reported;
 the user's own `~/.ssh/config` and `/etc/ssh` are the only files read from disk, under
 OpenSSH's owner and mode rule checked before their content is parsed. `HostKeyAlgorithms` and
-`CASignatureAlgorithms` that can widen the defaults are powers too; options that apply but
+`CASignatureAlgorithms` that can widen the defaults are powers too (a connection has no
+algorithm lists of its own to edit: the defaults are secure and follow upstream, 2026-12-22);
+options that apply but
 that my-cm does not carry (`SendEnv`, `SetEnv`, `RemoteCommand`, forwardings) are listed.
 `ProxyCommand` and `Match exec` run only after the user approved that exact command on this
 computer, whether it comes from `~/.ssh/config`, an import or a shared source; the approval is
@@ -650,9 +676,14 @@ before `vte` does:
   it refuses ends the session.
 - **Search** runs on a budget (100 ms, 10,000 counted matches, 2048 highlighted); copies over
   16 MiB are refused and sent in 32 KiB chunks.
-- **Paste** follows xterm's `allowPasteControls=false`, bracketed by the mode when it starts,
-  and is shown for review above 5 KiB, when it holds a line break or a direction control, or when
-  it was copied with hidden cells (concealed or in the background colour, 10.5). The window sends
+- **Paste** follows xterm's `allowPasteControls=false`, bracketed by the mode when it starts.
+  It is always shown for review above 5 KiB, when it holds control characters (removed), a
+  direction control or another invisible character (Default_Ignorable_Code_Point except ZWJ,
+  ZWNJ and the variation selectors), or when it was copied with hidden cells (concealed or in
+  the background colour, 10.5); no setting turns these off, since pastejacking works through
+  them. A line break that would run at once (bracketed paste off) also asks by default; that
+  one question each user can switch off, for one connection or for all, kept in local state so
+  no source can switch it off (2026-12-22, DESIGN "The editor's Terminal page"). The window sends
   the mode it reviewed with; the worker refuses a paste whose mode changed since, and refuses keys,
   text and mouse input while a paste is open.
 - `vte` and alacritty log session content through the `log` crate, so the worker never connects
@@ -886,12 +917,18 @@ The price of Qt, and how it is kept small:
   holds two `QtWaylandClient::QWaylandWindow` calls, `setXdgActivationToken(const QString &)`
   and `shellSurface() const`, and the type information of `QPlatformWindow` and
   `QWaylandWindow` for a checked `dynamic_cast`, to hand the launcher's xdg-activation token to the window without
-  writing the environment while threads run; the keyboard grab's `wl_surface` and the
-  accessibility factory for tree levels join it when they are built. `build.rs` refuses another
-  Qt minor version and compiles that file alone (no other file sees private headers), the file
-  has an `#error` outside 6.12, `tests/private_api.rs` reads the program with `readelf` and
-  requires our private symbols to be exactly the listed ones at `Qt_6.12_PRIVATE_API`, and a
-  start-up check compares the running Qt. Qt's own `qmlcachegen` output uses `QQmlPrivate` at the
+  writing the environment while threads run. It also derives two accessibility classes from
+  Qt Quick's private `QAccessibleQuickItem` (`qaccessiblequickitem_p.h`), installed through
+  the public `QAccessible::installFactory`: `AccessibleTreeRow` adds each connection-tree row's
+  level (AT-SPI "level"), and `AccessibleTreeList` gives the tree's rows in the order shown,
+  without the delegates kept for reuse (2026-12-22). Deriving pulls in the private headers of
+  QtQuick and QtQml (and those of QtCore and QtGui they include), and references the class's
+  whole vtable; `tests/private_api.rs` allows that class's members as a whole and nothing else
+  of it. The keyboard grab's `wl_surface` joins the file when it is built. `build.rs` refuses
+  another Qt minor version and compiles that file alone (no other file sees private headers),
+  the file has an `#error` outside 6.12, `tests/private_api.rs` reads the program with
+  `readelf` and requires our private symbols to be exactly the listed ones (or members of the
+  derived class) at `Qt_6.12_PRIVATE_API`, and a start-up check compares the running Qt. Qt's own `qmlcachegen` output uses `QQmlPrivate` at the
   same tag, so the program is tied to its Qt minor version in any case: packages build against
   the Qt they ship with. Each of these is proposed to Qt as public API.
 - Qt loads KDE's platform theme and 27 KDE Frameworks libraries unless desktop-settings
@@ -1264,6 +1301,10 @@ nothing in `crates/` depends on the interface toolkit).
 | 2026-12-22 | Portal calls from a portal helper; the main process stays non-dumpable | 6 |
 | 2026-12-22 | No secret ever passes through the portal helper; the Secret portal's key reaches the main process through a pipe whose write end is the one descriptor a helper message may carry | 6 |
 | 2026-12-22 | Settings of a shared connection that act on the user's computer need local approval | 10.3 |
+| 2026-12-22 | Paste review: over 5 KiB, controls, invisible or direction characters and hidden cells always reviewed; only the line-break question can be switched off, per user | 4.4 |
+| 2026-12-22 | Connection fields only for what changes the server's behaviour; appearance and habits per user in local state | 3.1 |
+| 2026-12-22 | Connect timeout one Settings value (15 s, 5 to 120 s); SSH keep-alive 30 s × 3 by default; no per-connection algorithm lists | 2.2, 4.1 |
+| 2026-12-22 | Names once per folder, NFC with full case folding; sources known by a local id; moves between sources never held for an offline one; a missing jump host stops, never resolved elsewhere | 3.1 |
 | 2026-12-22 | RDP on `ironrdp-client`; H.264 by VA-API, then Cisco's binary with consent, then RemoteFX | 4.2 |
 | 2026-12-22 | HashiCorp Vault / OpenBao client (`crates/hashivault`): hyper 1's HTTP/1.1 connection API over the broker's socket; rustls with aws-lc-rs (post-quantum key exchange; AWS-LC's licence checked GPL-compatible), the system's CA bundle read from fixed paths (never from `SSL_CERT_FILE`) or a chosen CA file, no way to accept any certificate, `http://` only to this computer and `localhost` never resolved; bounded answers, redirects only to the same server under its API root | 4.5, 9 |
 | 2026-12-22 | Vault OIDC sign-in as Vault's CLI does it (loopback callback, `localhost:8250` by default, held on both `127.0.0.1` and `::1`), with a client nonce, the `state`, `redirect_uri` and `Host` checked by my-cm, stray requests ignored; Vault itself does PKCE and the ID-token nonce | 4.5 |

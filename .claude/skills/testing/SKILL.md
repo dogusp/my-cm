@@ -43,6 +43,14 @@ Build and run it on the owner's Fedora machine, on GNOME and KDE Plasma (Wayland
 the change touches windows or input). Exercise the changed screens with mouse and keyboard, in
 light and dark, and say where it ran. Screenshots go to a scratch folder, not the repository.
 
+Synthetic input (XTest, `xdotool`, `ydotool`, a virtual keyboard, AT-SPI actions) goes only to a
+display or session of the test's own: a private rootful Xwayland (`Xwayland :9 -rootful`, my-cm
+with `QT_QPA_PLATFORM=xcb DISPLAY=:9`), a nested compositor, or `tools/a11y-session.sh`'s private
+bus. Never to the owner's desktop (`:0`, `$WAYLAND_DISPLAY`, the session bus): the focus there
+is the owner's, and keys sent to it land in whatever window they are working in (2026-12-22, a
+test run sent Delete and Ctrl+Z to one of the owner's windows). Look at screenshots of private
+displays only.
+
 ## Never
 Never weaken an assertion or ignore a test to make it pass; fix the cause. Never test against the
 owner's real servers or with real credentials.

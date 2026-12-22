@@ -2,7 +2,8 @@ import QtQuick
 import MyCm
 
 // The session area with nothing open (empty-main.png). Its Import and New connection buttons
-// and the quick-connect hint come with those features (M2, M3); until then it states what is.
+// and the quick-connect hint come with those features (the import screen, the editor, M3);
+// until then it states what is: no connection at all, or none open (DESIGN.md, "Words").
 Rectangle {
     id: area
 
@@ -33,10 +34,11 @@ Rectangle {
         }
 
         Label {
+            objectName: "emptyTitle"
             anchors.horizontalCenter: parent.horizontalCenter
             style: Theme.titleL
             color: Theme.text
-            text: "No connections yet"
+            text: Tree.hasConnections ? "No session open" : "No connections yet"
         }
     }
 }

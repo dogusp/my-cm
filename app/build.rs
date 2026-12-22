@@ -12,6 +12,8 @@ const QML_FILES: &[&str] = &[
     "qml/MainView.qml",
     "qml/TitleBar.qml",
     "qml/ConnectionPane.qml",
+    "qml/TreeRow.qml",
+    "qml/MessageBar.qml",
     "qml/EmptyState.qml",
     "qml/StatusBar.qml",
     "qml/ResizeEdges.qml",
@@ -23,6 +25,15 @@ const QML_FILES: &[&str] = &[
     "qml/Controls/Separator.qml",
     "qml/Controls/SplitHandle.qml",
     "qml/Controls/ToolTip.qml",
+    "qml/Controls/TextField.qml",
+    "qml/Controls/Menu.qml",
+    "qml/Controls/MenuItem.qml",
+    "qml/Controls/MenuSeparator.qml",
+    "qml/Controls/Badge.qml",
+    "qml/Controls/StatusMark.qml",
+    "qml/Controls/TextButton.qml",
+    "qml/Controls/KeyCap.qml",
+    "qml/Controls/ScrollBar.qml",
 ];
 
 /// QML singletons.
@@ -71,10 +82,25 @@ fn main() {
         .qt_module("Quick")
         // The Wayland activation token (cpp/qtprivate.cpp).
         .qt_module("WaylandClient")
-        .files(["src/bridge/shell.rs", "src/bridge/qtglue.rs"])
+        .files([
+            "src/bridge/shell.rs",
+            "src/bridge/tree.rs",
+            "src/bridge/qtglue.rs",
+        ])
         .cpp_file("cpp/qtglue.h")
         .cpp_file("cpp/qtglue.cpp")
+        // The tree row's root item, a QML type of the module (QML_ELEMENT).
+        .cpp_file("cpp/treerow.h")
+        .cpp_file("cpp/treerow.cpp")
         .qrc_resources(QResources::new().resource(fonts));
+    // SAFETY: cxx-qt marks this unsafe because the cc::Build is its own state; only an include
+    // directory is added. Qt's type registrar includes `treerow.h` by its bare name in the code it
+    // generates for the QML module.
+    let builder = unsafe {
+        builder.cc_builder(|cc| {
+            cc.include("cpp");
+        })
+    };
     builder.build();
 
     build_private_api(&headers, &version);
@@ -89,24 +115,33 @@ fn main() {
 }
 
 /// Compiles `cpp/qtprivate.cpp`, the one file that uses Qt's private API, on its own: only it
-/// sees Qt's private headers (QtWaylandClient's, and those they include from QtWaylandGlobal,
-/// QtGui and QtCore). Linked into the library like the other C++ files.
+/// sees Qt's private headers (QtWaylandClient's and QtQuick's, and those they include from
+/// QtWaylandGlobal, QtQml, QtGui and QtCore). Linked into the library like the other C++ files.
 fn build_private_api(headers: &Path, version: &str) {
     println!("cargo::rerun-if-changed=cpp/qtprivate.cpp");
     println!("cargo::rerun-if-changed=cpp/qtprivate.h");
+    println!("cargo::rerun-if-changed=cpp/treerow.h");
     let mut build = cc::Build::new();
     build
         .cpp(true)
         .std("c++17")
         .file("cpp/qtprivate.cpp")
         .include(headers);
-    for module in ["QtCore", "QtGui", "QtWaylandGlobal", "QtWaylandClient"] {
+    // QtQml and QtQuick for QAccessibleQuickItem (the tree's levels for screen readers).
+    for module in [
+        "QtCore",
+        "QtGui",
+        "QtQml",
+        "QtQuick",
+        "QtWaylandGlobal",
+        "QtWaylandClient",
+    ] {
         let private = headers.join(module).join(version);
         if !private.join(module).join("private").is_dir() {
             fail(&format!(
                 "Qt's private headers for {module} are missing ({}); install Qt's private \
-                 development files (Fedora: qt6-qtbase-private-devel, which also holds \
-                 QtWaylandClient's)",
+                 development files (Fedora: qt6-qtbase-private-devel for QtCore's, QtGui's \
+                 and QtWaylandClient's, qt6-qtdeclarative-devel for QtQml's and QtQuick's)",
                 private.display()
             ));
         }

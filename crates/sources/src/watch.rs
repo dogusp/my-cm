@@ -144,6 +144,10 @@ struct Inotify {
     /// refreshes and sees it come back.
     retry: Interval,
     buffer: Vec<MaybeUninit<u8>>,
+    /// Events already read whose notice is not given yet (the burst is not over), and when it
+    /// is given at the latest. Kept here, not in [`Inotify::changed`]'s locals, so a caller that
+    /// stops waiting (a `select!` taking another branch) loses nothing: the next call goes on.
+    burst: Option<(Notice, Instant)>,
 }
 
 fn interval(period: Duration) -> Interval {
@@ -180,6 +184,7 @@ impl Watcher {
                     by_wd: HashMap::new(),
                     retry: interval(POLL_INTERVAL),
                     buffer: vec![MaybeUninit::uninit(); EVENT_BUFFER],
+                    burst: None,
                 }))
             }
         };
@@ -267,6 +272,10 @@ impl Watcher {
     }
 
     /// Waits until the source should be refreshed.
+    ///
+    /// Cancel-safe: dropping the future before it is ready (a `tokio::select!` that takes
+    /// another branch) loses no change; events already read are kept, and the next call gives
+    /// their notice.
     pub async fn changed(&mut self) -> Result<Notice, WatchError> {
         match &mut self.kind {
             Kind::Poll(interval, _) => {
@@ -280,7 +289,33 @@ impl Watcher {
 
 impl Inotify {
     async fn changed(&mut self) -> Result<Notice, WatchError> {
-        let mut notice = loop {
+        // Every `.await` below is a point where the caller may stop waiting; whatever was read
+        // before it is already in `self.burst`.
+        loop {
+            if let Some((notice, deadline)) = self.burst {
+                // Wait for the burst to end: no event for `QUIET`, or `MAX_DELAY` in all.
+                let wait = QUIET.min(deadline.saturating_duration_since(Instant::now()));
+                if wait.is_zero() {
+                    self.burst = None;
+                    return Ok(notice);
+                }
+                let Ok(result) = tokio::time::timeout(wait, self.fd.readable_mut()).await else {
+                    self.burst = None;
+                    return Ok(notice);
+                };
+                let mut guard = result?;
+                let found = drain(
+                    guard.get_inner(),
+                    &mut self.buffer,
+                    &mut self.by_wd,
+                    &mut self.by_path,
+                )?;
+                guard.clear_ready();
+                if found == Some(Notice::Overflow) {
+                    self.burst = Some((Notice::Overflow, deadline));
+                }
+                continue;
+            }
             let root_watched = self.by_path.contains_key(&ItemPath::root());
             tokio::select! {
                 result = self.fd.readable_mut() => {
@@ -288,35 +323,12 @@ impl Inotify {
                     let found = drain(guard.get_inner(), &mut self.buffer, &mut self.by_wd, &mut self.by_path)?;
                     guard.clear_ready();
                     if let Some(notice) = found {
-                        break notice;
+                        self.burst = Some((notice, Instant::now() + MAX_DELAY));
                     }
                 }
                 _ = self.retry.tick(), if !root_watched => return Ok(Notice::Tick),
             }
-        };
-        // Wait for the burst to end.
-        let deadline = Instant::now() + MAX_DELAY;
-        loop {
-            let wait = QUIET.min(deadline.saturating_duration_since(Instant::now()));
-            if wait.is_zero() {
-                break;
-            }
-            let Ok(result) = tokio::time::timeout(wait, self.fd.readable_mut()).await else {
-                break;
-            };
-            let mut guard = result?;
-            if drain(
-                guard.get_inner(),
-                &mut self.buffer,
-                &mut self.by_wd,
-                &mut self.by_path,
-            )? == Some(Notice::Overflow)
-            {
-                notice = Notice::Overflow;
-            }
-            guard.clear_ready();
         }
-        Ok(notice)
     }
 }
 

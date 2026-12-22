@@ -20,6 +20,9 @@ Window {
     onVisibilityChanged: (visibility) => Shell.reportWindowState(
         visibility === Window.Maximized, visibility === Window.FullScreen)
     onClosing: (close) => { close.accepted = Shell.mayClose() }
+    // Sources on network shares are read again when the window comes to the front
+    // (ARCHITECTURE section 3.1).
+    onActiveChanged: if (active) Tree.windowActivated()
 
     Connections {
         target: Shell

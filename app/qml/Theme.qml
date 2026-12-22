@@ -102,6 +102,30 @@ QtObject {
     readonly property int iconLarge: 24
     readonly property int emptyTile: 56
     readonly property int toolTipDelay: 600
+    // Selection, marks, badges (tree rows)
+    readonly property int selectionBar: 3
+    readonly property int outline: 1
+    readonly property int markSize: 8
+    readonly property int badgeHeight: 15
+    readonly property int badgeRadius: 4
+    // Inputs
+    readonly property int inputEdge: 1
+    // Menus
+    readonly property int menuItemHeight: 32
+    readonly property int menuPadding: 4
+    readonly property int menuRadius: 8
+    readonly property int menuWidth: 270
+    // In-window message
+    readonly property int messageHeight: 48
+    readonly property int messageLines: 3
+    readonly property int messageRadius: 8
+    readonly property int messageMargin: 16
+    // Key caps
+    readonly property int keyCapHeight: 18
+    readonly property int keyCapRadius: 4
+    readonly property int keyCapPadding: 6
+    // Scroll bar
+    readonly property int scrollBar: 6
 
     // ---- Not a DESIGN token -----------------------------------------------------------------
     // Listed with its reason in the token test (tests/theme_tokens.rs).

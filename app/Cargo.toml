@@ -31,7 +31,10 @@ cxx-qt.workspace = true
 cxx-qt-lib = { workspace = true, features = ["qt_gui", "qt_qml"] }
 # `_exit` for a second SIGTERM or SIGINT while quitting (src/desktop.rs).
 libc.workspace = true
+# Connections and their source folders: the connection tree (src/view/tree.rs, src/library.rs).
+my-cm-model = { path = "../crates/model" }
 my-cm-platform = { path = "../crates/platform" }
+my-cm-sources = { path = "../crates/sources" }
 # Not dumpable, no core dumps, the open files limit (src/process.rs).
 rustix = { workspace = true, features = ["process", "std"] }
 thiserror.workspace = true
@@ -40,6 +43,8 @@ tracing.workspace = true
 tracing-subscriber = { workspace = true, features = ["fmt", "std"] }
 
 [dev-dependencies]
+# The row diff's property tests (src/view/rowdiff.rs).
+proptest = { workspace = true, features = ["std"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "time", "sync", "macros", "signal"] }
 # A fake Settings portal on the tests' private bus (tests/desktop.rs).

@@ -33,6 +33,40 @@ Item {
         SplitHandle { height: 100; Accessible.name: "Width" }
     }
 
+    Component {
+        id: fieldComponent
+        TextField { name: "Filter connections"; placeholderText: "Filter connections" }
+    }
+
+    Component {
+        id: textButtonComponent
+        TextButton { text: "Undo" }
+    }
+
+    Component {
+        id: markComponent
+        StatusMark { }
+    }
+
+    Component {
+        id: menuComponent
+        Item {
+            id: holder
+            property alias menu: menu
+            property int opened: 0
+            property int deleted: 0
+            width: 400
+            height: 300
+            Menu {
+                id: menu
+                MenuItem { objectName: "openItem"; text: "Open"; shortcut: "Enter"; enabled: false }
+                MenuItem { objectName: "renameItem"; text: "Rename"; shortcut: "F2"; onTriggered: holder.opened++ }
+                MenuSeparator { }
+                MenuItem { objectName: "deleteItem"; text: "Delete"; shortcut: "Delete"; destructive: true; onTriggered: holder.deleted++ }
+            }
+        }
+    }
+
     SignalSpy { id: clicks }
 
     TestCase {
@@ -139,6 +173,84 @@ Item {
             compare(steps, [1, -1, -1])
             compare(minimum, 1)
             compare(maximum, 1)
+        }
+
+        // A TextInput never reads markup: what is typed or set is what is shown.
+        function test_textField_is_named_editable_plain_text() {
+            const field = createTemporaryObject(fieldComponent, root)
+            compare(field.Accessible.role, Accessible.EditableText)
+            compare(field.Accessible.name, "Filter connections")
+            const placeholder = findChild(field, "placeholder")
+            verify(placeholder.visible, "the placeholder shows while nothing is typed")
+            compare(placeholder.text, "Filter connections")
+            field.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Less)
+            keyClick(Qt.Key_B)
+            keyClick(Qt.Key_Greater)
+            compare(field.text, "<b>")
+            verify(!placeholder.visible)
+            verify(findChild(field, "focusRing").visible, "the field shows its focus")
+        }
+
+        function test_textButton_is_pressed_by_space_enter_and_return() {
+            const button = createTemporaryObject(textButtonComponent, root)
+            compare(button.Accessible.role, Accessible.Button)
+            compare(button.Accessible.name, "Undo")
+            clicks.clear()
+            clicks.target = button
+            clicks.signalName = "clicked"
+            button.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            keyClick(Qt.Key_Return)
+            keyClick(Qt.Key_Enter)
+            keyClick(Qt.Key_Z, Qt.ControlModifier) // not the button's
+            compare(clicks.count, 3)
+            verify(findChild(button, "focusRing").visible)
+        }
+
+        function test_statusMark_shows_state_by_shape_with_a_name() {
+            const mark = createTemporaryObject(markComponent, root)
+            verify(!mark.visible, "no session, no mark")
+            mark.mark = 1
+            mark.name = "Connected"
+            verify(mark.visible)
+            compare(mark.Accessible.role, Accessible.Graphic)
+            compare(mark.Accessible.name, "Connected")
+            verify(findChild(mark, "circle").visible)
+            verify(!findChild(mark, "ring").visible)
+            mark.mark = 2
+            verify(findChild(mark, "ring").visible)
+            verify(!findChild(mark, "circle").visible)
+            mark.mark = 3
+            verify(findChild(mark, "triangle").visible)
+            mark.mark = 4
+            verify(findChild(mark, "triangle").visible)
+            verify(!findChild(mark, "ring").visible)
+        }
+
+        function test_menu_is_driven_by_the_keyboard_and_skips_unavailable_items() {
+            const holder = createTemporaryObject(menuComponent, root)
+            const menu = holder.menu
+            menu.popup(holder, 0, 0)
+            tryCompare(menu, "opened", true)
+            const open = findChild(menu.contentItem, "openItem")
+            const rename = findChild(menu.contentItem, "renameItem")
+            const remove = findChild(menu.contentItem, "deleteItem")
+            compare(open.Accessible.role, Accessible.MenuItem)
+            compare(rename.Accessible.description, "F2")
+            keyClick(Qt.Key_Down)
+            verify(rename.highlighted, "Down skips the unavailable Open")
+            keyClick(Qt.Key_Down)
+            verify(remove.highlighted, "Down skips the separator")
+            keyClick(Qt.Key_Return)
+            tryCompare(menu, "visible", false)
+            compare(holder.deleted, 1)
+            compare(holder.opened, 0)
+            menu.popup(holder, 0, 0)
+            tryCompare(menu, "opened", true)
+            keyClick(Qt.Key_Escape)
+            tryCompare(menu, "visible", false)
+            compare(holder.deleted, 1)
         }
     }
 }
