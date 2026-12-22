@@ -18,8 +18,13 @@ libfuzzer-sys = "0.4.13"
 my-cm-broker = { path = "../crates/broker", features = ["fuzzing"] }
 my-cm-hostkeys = { path = "../crates/hostkeys" }
 my-cm-ipc = { path = "../crates/ipc" }
+my-cm-terminal = { path = "../crates/terminal" }
+my-cm-terminal-wire = { path = "../crates/terminal-wire" }
 my-cm-vault = { path = "../crates/vault", features = ["fuzzing"] }
 my-cm-sources = { path = "../crates/sources" }
+# Decodes terminal messages from the fuzz input in the wire encoding (`terminal_output_apply`);
+# the version the workspace uses.
+postcard = { version = "1.2.0", default-features = false }
 # Builds and signs certificates with fuzzed fields and a fixed test CA (`ssh_cert_fields`,
 # `krl_parse`); the version `my-cm-hostkeys` uses.
 ssh-key = { version = "=0.7.1", default-features = false, features = ["alloc", "ed25519"] }
@@ -90,6 +95,20 @@ bench = false
 [[bin]]
 name = "vault_open"
 path = "fuzz_targets/vault_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "terminal_feed"
+path = "fuzz_targets/terminal_feed.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "terminal_output_apply"
+path = "fuzz_targets/terminal_output_apply.rs"
 test = false
 doc = false
 bench = false

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["app", "crates/platform", "crates/ipc", "crates/model", "crates/sources", "crates/sandbox", "crates/broker", "crates/worker", "crates/core", "crates/hostkeys", "crates/vault"]
+members = ["app", "crates/platform", "crates/ipc", "crates/model", "crates/sources", "crates/sandbox", "crates/broker", "crates/worker", "crates/core", "crates/hostkeys", "crates/vault", "crates/terminal-wire", "crates/terminal"]
 # The M0 research projects are standalone and build on their own.
 exclude = ["research"]
 

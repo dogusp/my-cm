@@ -1,0 +1,26 @@
+[package]
+name = "my-cm-terminal-wire"
+description = "The messages between my-cm's terminal workers and its window, and the window's checked copy of the grid"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# No emulator here: the main process links this crate, never `alacritty_terminal` or `vte`
+# (ARCHITECTURE section 2: the main process parses nothing from a server).
+[dependencies]
+# Bounded strings and lists for every variable-length field (ARCHITECTURE section 2.4).
+my-cm-ipc = { path = "../ipc" }
+serde = { workspace = true, features = ["std", "derive"] }
+thiserror.workspace = true
+# Cell widths, to check that spans from a worker draw in the cells they claim.
+unicode-width.workspace = true
+
+[dev-dependencies]
+postcard = { workspace = true, features = ["alloc"] }
+proptest = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

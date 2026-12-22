@@ -1,0 +1,28 @@
+[package]
+name = "my-cm-terminal"
+description = "The terminal core of my-cm's session workers: emulation, damage, input, selection and search"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+alacritty_terminal.workspace = true
+cursor-icon.workspace = true
+# Bounded strings and lists for the messages (ARCHITECTURE section 2.4).
+my-cm-ipc = { path = "../ipc" }
+# The messages, the palette and the rules on server text, shared with the main process.
+my-cm-terminal-wire = { path = "../terminal-wire" }
+thiserror.workspace = true
+tracing.workspace = true
+unicode-width.workspace = true
+vte.workspace = true
+
+[dev-dependencies]
+postcard = { workspace = true, features = ["alloc"] }
+proptest = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 2a20f7356096f716078de9057d982475ed62409820b5e3fbedd08f710ca6dca5 # shrinks to columns = 65, rows = 1, ops = [Feed([65, 32, 48, 48, 65, 48, 97, 65, 32, 97, 48, 32, 97, 32, 48, 65, 32, 65, 65, 32, 48, 97, 32, 32]), Resize(0, 3), Scroll(2147483647), Feed([101, 204, 129, 204, 130, 27, 91, 77])]

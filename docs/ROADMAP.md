@@ -187,6 +187,9 @@ Findings that are neither credential, security, data-loss nor crash problems wai
   slot the backup lacks, the Secret Service keeps that old key (it opens only the damaged copy);
   ask to delete it. The 10,000-case run of the sequence property test (`any_sequence`) through
   the rewritten store did not finish on the loaded machine: run it in the milestone's long runs.
+- `crates/terminal`: a line feed inside a scroll region costs 1 in a step's budget though it
+  moves the region (97 ms per step at 2048×1024 under load, like DECALN): weigh it by the
+  region's size. Measure every step cost again on an idle machine at the milestone's end.
 
 ## Things the owner has to do by hand
 
