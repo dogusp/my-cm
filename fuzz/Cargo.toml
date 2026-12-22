@@ -22,6 +22,7 @@ my-cm-ssh-config = { path = "../crates/ssh-config", features = ["fuzzing"] }
 my-cm-terminal = { path = "../crates/terminal" }
 my-cm-terminal-wire = { path = "../crates/terminal-wire" }
 my-cm-vault = { path = "../crates/vault", features = ["fuzzing"] }
+my-cm-hashivault = { path = "../crates/hashivault", features = ["fuzzing"] }
 my-cm-platform = { path = "../crates/platform", features = ["fuzzing"] }
 my-cm-sources = { path = "../crates/sources" }
 # Decodes terminal messages from the fuzz input in the wire encoding (`terminal_output_apply`);
@@ -125,6 +126,13 @@ bench = false
 [[bin]]
 name = "portal_answer"
 path = "fuzz_targets/portal_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hashivault_answers"
+path = "fuzz_targets/hashivault_answers.rs"
 test = false
 doc = false
 bench = false

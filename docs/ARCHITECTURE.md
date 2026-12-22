@@ -679,7 +679,11 @@ before `vte` does:
 The vault-client helper's library: HTTP/1.1 over the socket the broker opened, TLS inside the
 helper, Vault's JSON parsed there and nowhere else. It opens no connection and resolves no name:
 `Client::connect` takes a connected stream (any `AsyncRead + AsyncWrite`; the tests use their
-own sockets and in-memory pipes). Live-tested against HashiCorp Vault 2.2.3 and OpenBao 2.7.4.
+own sockets and in-memory pipes), connected to what `VaultAddress::connect_target` names.
+`localhost` is never handed to the system resolver, which may fall through to DNS and its
+search domains when `/etc/hosts` lacks it: it is `127.0.0.1` then `::1` (RFC 6761 section 6.3,
+as browsers do), so a plain `http://localhost` address cannot send the token to whoever answers
+a lookup. Live-tested against HashiCorp Vault 2.2.3 and OpenBao 2.7.4.
 
 - **Requests**: KV version 2 (a secret or one version of it, its metadata, listings for the
   credential picker; deleted and destroyed versions are their own errors), the SSH secrets
@@ -688,8 +692,10 @@ own sockets and in-memory pipes). Live-tested against HashiCorp Vault 2.2.3 and 
   and `revoke-self`. Every request carries `X-Vault-Request: true`; a namespace goes in
   `X-Vault-Namespace`; mounts are any path (`team/kv`); the token only in `X-Vault-Token`,
   marked sensitive. Mounts, secret paths, roles and user names may come from a shared source,
-  so every segment is checked (not empty, `.` or `..`, no control character) and
-  percent-encoded: none can add a `/`, `?` or `#` of its own.
+  so every segment is checked (not empty, `.` or `..`, no control, line-separator or
+  direction-changing character) and percent-encoded: none can add a `/`, `?` or `#` of its
+  own. A host whose last label is a number (`127.1`, `0x7f.0x1`, `2130706433`) is refused, as
+  the broker refuses it, rather than read as an address in a shorthand.
 - **HTTP: hyper 1's connection API** (`hyper::client::conn::http1`), because it runs one
   HTTP/1.1 connection over a stream it is given, which is exactly the broker's model, and is
   the most widely used HTTP implementation in Rust (MIT, actively maintained). `ureq` 3 can be
@@ -703,52 +709,106 @@ own sockets and in-memory pipes). Live-tested against HashiCorp Vault 2.2.3 and 
   BSD-3-Clause since its OpenSSL-derived files moved to Apache-2.0 (the `LICENSE` of
   aws-lc-sys 0.48, read 2026-12-22), all compatible with GPL-3.0; `deny.toml` gains ISC for it
   and for `rustls-webpki`. ALPN offers `http/1.1` only.
-- **Whom to trust**: the system's CA store through `rustls-native-certs` (on Fedora the bundle
-  `update-ca-trust` writes, so a company CA installed on the system works), or only the CAs of a
-  file the user chose, as `VAULT_CACERT` does. Not `webpki-roots`, which would ignore the
+- **Whom to trust**: the system's CA store, or only the CAs of a file the user chose, as
+  `VAULT_CACERT` does. The system store is the bundle the distribution's tools write (on Fedora
+  `/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem` from `update-ca-trust`, so a company CA
+  installed on the system works), the first found of a fixed list of five paths covering the
+  Fedora, Debian, Arch, openSUSE and Alpine families. It is read by our own few lines, not by
+  `rustls-native-certs`, which takes `SSL_CERT_FILE` and `SSL_CERT_DIR` from the environment:
+  whoever sets a process's environment would choose whom it trusts. (The helper also starts
+  with an empty environment, 2.2; a test runs a child process with both variables naming a CA
+  and checks the system store refuses that CA.) Not `webpki-roots`, which would ignore the
   company CAs the system trusts; not `rustls-platform-verifier`, which on Linux reads the same
-  store through more code. There is no way to accept any certificate. The helper reads the
-  system store before it confines itself; a chosen CA file is opened by the main process and
-  its bytes handed over. `http://` is accepted only to `localhost`, `127.0.0.0/8` or `::1` (a
+  store through more code and the same variables. There is no way to accept any certificate.
+  The helper reads the system store before it confines itself; a chosen CA file is opened by
+  the main process and its bytes handed over. Only a missing file moves on to the next path:
+  one that exists but cannot be read fails, never falling back to another bundle.
+- **Inside Flatpak** (checked 2026-12-22 on `org.freedesktop.Platform` 25.08): `/etc` in the
+  sandbox is the runtime's, so the first path found is the runtime's own bundle
+  (`/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem`, Mozilla's authorities, fixed when the
+  runtime was built), and a company CA installed on the host is not trusted; until packaging
+  answers this, such a user chooses the CA file. The host's trust reaches a sandbox two ways:
+  `flatpak run` starts the host's `p11-kit server` for the `p11-kit-trust` module and the
+  runtime loads it through `p11-kit-client.so` (`P11_KIT_SERVER_ADDRESS`), which only PKCS#11
+  readers (GnuTLS, NSS) see; and the `host-etc` filesystem permission mounts the host's `/etc`
+  read-only at `/run/host/etc` (Flatpak refuses `/etc` paths in a narrower `--filesystem`).
+  Packaging must take one of them for the Flatpak (ROADMAP M7): read the host's bundle from
+  `/run/host/etc` under `host-etc`, at the cost of the whole host `/etc` being readable to the
+  app, or read the trust anchors from the p11-kit server through PKCS#11, which needs a PKCS#11
+  client in the main process or the helper. Native packages (`.rpm`, `.deb`) read the host's
+  bundle as they are. `http://` is accepted only to `localhost`, `127.0.0.0/8` or `::1` (a
   development server), so a token never crosses a network unencrypted. TLS client
   certificates (the `cert` auth method) are not supported yet.
 - **Bounds**: 1 MiB per answer (a larger `Content-Length` is refused before the body is
   read), 64 KiB of headers, JSON nested at most 32 deep (checked before parsing), 15 s for the
   handshake and 30 s for a request with its whole answer. Redirects are followed at most three
-  times, only 307 and 308 (method and body kept, which is what a standby node sends) and only
-  to the same scheme, host and port: the socket reaches one server, and a redirect elsewhere is
-  an error naming that server, never followed.
+  times, only 307 and 308 (method and body kept, which is what a standby node sends), only
+  to the same scheme, host and port, and only under the address's API root (`<prefix>/v1/`),
+  with no `.` or `..` segment, encoded or not, and none of `;`, `\`, an encoded `/` or `\`, or a
+  double-encoded `%` (`%252e`), which some servers and proxies read as path syntax (none is in
+  a path this client builds; a secret whose name holds `%` and a hex digit, `;` or `\` is
+  therefore not reached through a redirect): the socket reaches one server, a redirect
+  elsewhere is an error naming that server, never followed, and a redirect cannot turn a
+  request with the token into one for another application behind the same reverse proxy.
 - **Errors** are typed and never hold a secret or a body. `serde_json`'s own messages can
   quote the value they did not expect, so a response that does not parse says only what was
   being read. Vault's own `errors` messages are kept, at most four of 256 characters, with
-  control, line-separator and direction-changing characters written as escapes.
+  control, line-separator and direction-changing characters written as escapes. Every other
+  text from the server that is returned to be shown is escaped the same way: KV field names
+  and custom metadata, a certificate's key id, extensions and critical options (in each, two
+  names that escape alike are refused, never merged, so one cannot hide the other); listed names and principals that hold such a
+  character are refused, since they are also used as names.
 - **Secrets in memory**: tokens, passwords, secret fields, authorisation codes and nonces are
   in wiped types that print `[redacted]`; request bodies holding them are written once into
   wiped memory of their final size; answers are read into a buffer that wipes every allocation
-  it leaves behind; a KV field's JSON is copied once from that buffer into wiped memory. What
-  cannot be wiped: hyper's read buffer, rustls's record buffers, `serde_json`'s scratch buffer
-  for strings with escapes, and the header copy of the token; the helper ends after its
-  request, which is what contains them.
+  it leaves behind; a KV field's JSON is copied once from that buffer into wiped memory; the
+  request path, whose query holds the OIDC code and client nonce at the completion, is built in
+  wiped memory of its final size. What cannot be wiped is listed in 10.5; the helper ends after
+  its request, which is what contains it.
 - **Signed SSH certificates** are decoded with `my-cm-hostkeys`'s bounds and its CA-signature
-  check over the exact bytes received (SHA-1 RSA and DSA signatures never accepted), and used
-  only if they are user certificates for exactly the key that was sent, for exactly the
-  principals asked for (or the role's default, never none, which OpenSSH reads as "anyone"),
-  valid now within 60 s of clock skew, not longer than the time to live asked for, with the
-  serial the answer names, and signed by the pinned CA key when the caller has one. The private
-  key never leaves the main process.
+  check over the exact bytes received (SHA-1 RSA and DSA signatures never accepted). What is
+  compared, all of it before the certificate is used:
+  - the type: a user certificate, and its type word names the encoded type;
+  - the key: exactly the public key that was sent (the private key never leaves the main
+    process);
+  - the principals: exactly the set asked for; when none were asked for (the role's
+    `default_user`), at least one, since none means "anyone" to OpenSSH, and each a plain user
+    name (no space, comma, control or direction-changing character);
+  - the validity: `valid_after` no more than 60 s in the future, `valid_before` in the future
+    and no later than now plus the time to live plus 60 s. A time to live is always sent: the
+    caller's, or my-cm's default of 10 minutes, never the role's `ttl`, which may be days
+    (Vault refuses a time to live above the role's `max_ttl`, so the default is kept short);
+  - the extensions: either exactly the set asked for, names and values (`Extensions::Exactly`,
+    which needs them in the role's `allowed_extensions`), or, taking the role's
+    `default_extensions` (`Extensions::RoleDefault`, which works with any role), no permission
+    (`permit-*`, `no-touch-required`) beyond the ones the caller accepts, by default
+    `permit-pty` and `permit-port-forwarding`;
+  - the serial: the answer's `serial_number`, plain hexadecimal (no sign, no `0x`, separators
+    only between digits), equals the certificate's;
+  - the CA: the pinned CA key, when the caller has one.
+
+  Critical options (`force-command`, `source-address`, `verify-required`) are not refused, since
+  the SSH server enforces them, but are returned, escaped, for the interface to show before the
+  certificate is used.
 - **OIDC**, checked against Vault's `vault-plugin-auth-jwt` and OpenBao's
   `builtin/credential/jwt` sources (2026-12-22): Vault is the OIDC client, so it generates the
   `state`, the OIDC `nonce` and the PKCE verifier (`oidc.WithPKCE` for the code flow) and checks
   the ID token itself. my-cm sends a random 256-bit client nonce with `auth_url`, which Vault
   requires back at the callback, so an intercepted code is useless to anyone else; checks that
-  the authorisation URL is `https` (or `http` to this computer), carries one `state` and names
-  our redirect URI; and answers the browser on a listener on the loopback address (the broker
-  will open it), by default `http://localhost:8250/oidc/callback` as Vault's documentation
-  and CLI use. Only a request at that path, with that `Host` (against DNS rebinding) and that
-  `state` is taken; others get an error page and are counted, up to 64. Query and `form_post`
-  answers are both read; the page shown is fixed text with `Content-Security-Policy:
-  default-src 'none'`. The sign-in completes on a new connection, since the browser may take
-  minutes. OpenBao's `direct` and `device` callback modes are not used; Vault's login MFA is
+  the authorisation URL is `https` (or `http` to this computer), carries exactly one `state` and
+  one `redirect_uri`, and that the redirect URI is ours; and answers the browser on listeners on
+  the loopback address (the broker will open them), by default
+  `http://localhost:8250/oidc/callback` as Vault's documentation and CLI use. For `localhost`
+  they are `127.0.0.1` and `::1` both, since browsers often try `::1` first: a program holding
+  `::1` would otherwise receive the callback. The broker leaves `::1` out only when the
+  computer has no IPv6 loopback (`EADDRNOTAVAIL`), never when another program holds it. Only a
+  request at that path, with that `Host` (against DNS rebinding) and that `state` is taken;
+  others get an error page and are ignored, never counted towards ending the sign-in, so a web
+  page that floods the port cannot cancel it (at most 16 connections are served at once, each
+  for at most 10 s). Query and `form_post` answers are both read; the page shown is fixed text
+  with `Content-Security-Policy: default-src 'none'`, and it is written to the browser before
+  the sign-in goes on. The wait is at most 10 minutes, the time Vault keeps a sign-in's state.
+  The sign-in completes on a new connection, since the browser may take minutes. OpenBao's `direct` and `device` callback modes are not used; Vault's login MFA is
   reported as not supported yet.
 - **Token life**: a sign-in returns the token and its lease to the caller, which keeps the
   token in the Secret Service (the platform crate); the lease says when to renew (after two
@@ -756,11 +816,15 @@ own sockets and in-memory pipes). Live-tested against HashiCorp Vault 2.2.3 and 
   gave less than asked (the token nears its maximum and a new sign-in will be needed).
 - **Tests**: unit and property tests for every parser; in-process fake servers for what is
   sent, redirects, limits, timeouts, truncated and hostile answers, TLS (unknown CA, a CA
-  impersonating the trusted one by name, wrong name, wrong IP, expired) and a whole OIDC
-  sign-in with forged, stray and rebinding requests; the `hashivault_answers` fuzz target; live
-  tests (`tools/hashivault-live.py`) against Vault and OpenBao in dev mode, a Vault with TLS,
-  Dex as the OIDC provider and glauth as the LDAP directory: KV with versions and a custom
-  mount, userpass with its policy, renewal and revocation, root tokens, SSH signing checked
+  impersonating the trusted one by name, wrong name, wrong IP, expired, a CA named by
+  `SSL_CERT_FILE`) and a whole OIDC sign-in on `127.0.0.1` and `::1` with forged, stray,
+  flooding and rebinding requests; the `hashivault_answers` fuzz target, which also fails on
+  any unescaped server text; live tests (`tools/hashivault-live.py`) against Vault and OpenBao
+  in dev mode, a Vault with TLS, Dex as the OIDC provider and glauth as the LDAP directory, in
+  one podman pod published on 127.0.0.1 only, images pinned by digest, the containers' output
+  (with the dev servers' root tokens) in log files in a private folder rather than the
+  journal: KV with versions and a custom mount, userpass with its policy, renewal and
+  revocation, root tokens, SSH signing with the role's defaults and exact extensions, checked
   also by `ssh-keygen -L`, OpenBao namespaces, LDAP, OIDC through Dex for both servers, TLS by
   name and by IP with a chosen CA, and refused by the system store and for a wrong name.
   OpenBao 2.7 ships no LDAP auth method of its own, so LDAP is tested against Vault only;
@@ -774,8 +838,11 @@ namespaces it does not need and Landlock allowing no files (the system CA store 
 confinement), started per request; IPC messages main → helper: the request (server address,
 namespace, the operation and its names: mount, path, version, role, principals, TTL,
 extensions, OIDC role and redirect port), a connected socket from the broker (`SCM_RIGHTS`, as
-`send_socket`), the token through a one-shot sealed `memfd` (as passwords, 2.5), and for OIDC
-a loopback listening socket from the broker; helper → main: the answer (KV fields as wiped
+`send_socket`) to exactly `VaultAddress::connect_target` (the broker must never be handed
+`localhost` to resolve: for an `http://localhost` address that lookup could reach DNS and send
+the token in clear), the token through a one-shot sealed `memfd` (as passwords, 2.5), and for
+OIDC the loopback listening sockets from the broker (`127.0.0.1`, and `::1` for `localhost`
+as above); helper → main: the answer (KV fields as wiped
 bytes through a one-shot `memfd`, never in a message; a listing; a certificate's wire bytes
 and fields; a sign-in's token through a `memfd` and its lease), an "open this URL in the
 browser" request that the main process passes to the portal helper only for an
@@ -1026,7 +1093,7 @@ nothing in `crates/` depends on the interface toolkit).
   | `hyper-util` | 0.1 | MIT | hashivault | only `TokioIo` and `TokioTimer`, the adapters between tokio and hyper |
   | `rustls`, `tokio-rustls` | 0.23, 0.26 | Apache-2.0/ISC/MIT, MIT/Apache-2.0 | hashivault | TLS 1.3 and 1.2, verified, never optional (4.5) |
   | `aws-lc-rs` (through `rustls`) | 1.20 | ISC AND (Apache-2.0 OR ISC); AWS-LC: Apache-2.0, ISC, MIT, BSD-3-Clause | hashivault | rustls's default provider, with post-quantum hybrid key exchange (4.5) |
-  | `rustls-native-certs`, `rustls-pki-types` | 0.8, 1.16 | Apache-2.0/ISC/MIT, MIT/Apache-2.0 | hashivault | the system's CA store; certificates, server names and PEM decoding of a chosen CA file |
+  | `rustls-pki-types` | 1.16 | MIT/Apache-2.0 | hashivault | certificates, server names, and PEM decoding of the system's CA bundle and of a chosen CA file (`rustls-native-certs` was not taken: it lets `SSL_CERT_FILE` choose the trusted CAs, 4.5) |
   | `rcgen` | 0.14 | MIT/Apache-2.0 | hashivault (tests only) | test CAs and certificates (unknown, impostor, wrong name, expired) |
 
   System libraries the app links: Qt 6.12 (Core, Gui, Qml, Quick, Quick Shapes, Quick Templates;
@@ -1082,7 +1149,8 @@ nothing in `crates/` depends on the interface toolkit).
 | A program on the session bus forges a portal answer to the portal helper (2026-12-22) | a `Response` is taken only from the connection that answered the call (the bus sets every sender); answers are bounded and checked again in the main process; the helper holds no secret, so tracing or driving it gains nothing the same user's program does not already have (section 6) |
 | Offline attack on the vault | Argon2id (256 MiB, 3 passes) and XChaCha20-Poly1305; the vault key is random, the password only wraps it |
 | Secrets leak to disk or other processes | zeroising types, no core dumps, `PR_SET_DUMPABLE` 0, no secrets in argv, environment, logs or files; clipboard copies cleared after 30 s and marked sensitive |
-| A network attacker between my-cm and HashiCorp Vault, or a hostile proxy or load balancer (2026-12-22) | TLS always verified (system CA store or the chosen CA), plain `http://` only to this computer, redirects followed only to the same server, answers bounded and parsed only in the vault-client helper; a forged OIDC callback (another `state`, another `Host`, a page on the web posting to the loopback port) is refused, and a stolen code is useless without the client nonce (4.5) |
+| A network attacker between my-cm and HashiCorp Vault, or a hostile proxy or load balancer (2026-12-22) | TLS always verified (system CA store or the chosen CA; neither can be changed through the environment), plain `http://` only to this computer and `localhost` never resolved, redirects followed only to the same server under its API root, answers bounded and parsed only in the vault-client helper; a forged OIDC callback (another `state`, another `Host`, a page on the web posting to the loopback port) is refused, and a stolen code is useless without the client nonce (4.5) |
+| A web page or local program flooding the OIDC callback port (2026-12-22) | requests that are not the callback are answered and ignored, never counted towards ending the sign-in; at most 16 connections at once, each at most 10 s, so the browser's own return still gets through; both loopback addresses are held for `localhost`, so no other program receives the callback (4.5) |
 | Supply-chain compromise of a dependency | few dependencies, chosen deliberately; `cargo-deny` (RustSec advisories daily in CI, also unmaintained, unsound and yanked; `cargo-audit` reads the same database and is not run separately, so accepted advisories live in one list), committed lock file; workers confined so a compromised protocol crate is still contained |
 
 ### 10.4 Out of scope
@@ -1148,9 +1216,14 @@ nothing in `crates/` depends on the interface toolkit).
   we produce, not server data, but they are large C++ code bases.
 - RDP's H.264 decoding (when it comes) runs in the worker, in C if it uses the system decoder; the
   sandbox is what protects against it.
-- The vault-client helper cannot wipe every copy of what it handles: hyper's read buffer,
-  rustls's record buffers, `serde_json`'s scratch buffer for escaped strings and the token's
-  header copy hold a secret until the helper ends after its request (4.5).
+- The vault-client helper cannot wipe every copy of what it handles; these hold a secret until
+  the helper ends after its request (4.5): hyper's read and write buffers and rustls's record
+  buffers in both directions; `serde_json`'s scratch buffer for escaped strings; the
+  `X-Vault-Token` header value, a copy of the token made for each request sent, redirected
+  ones included; the request target as `http::Uri` keeps it, whose query at the OIDC
+  completion holds the authorisation code and the client nonce.
+- A process that floods the OIDC callback port with slow connections can hold all 16 for 10 s
+  at a time and so delay the browser's return; it cannot end or take over the sign-in.
 - The OIDC callback listener is on the loopback address, which every program of this computer
   can reach. A callback without this sign-in's `state` is refused, but the authorisation URL
   that carries it is handed to the browser, whose command line the user's other programs can
@@ -1188,6 +1261,6 @@ nothing in `crates/` depends on the interface toolkit).
 | 2026-12-22 | No secret ever passes through the portal helper; the Secret portal's key reaches the main process through a pipe whose write end is the one descriptor a helper message may carry | 6 |
 | 2026-12-22 | Settings of a shared connection that act on the user's computer need local approval | 10.3 |
 | 2026-12-22 | RDP on `ironrdp-client`; H.264 by VA-API, then Cisco's binary with consent, then RemoteFX | 4.2 |
-| 2026-12-22 | HashiCorp Vault / OpenBao client (`crates/hashivault`): hyper 1's HTTP/1.1 connection API over the broker's socket; rustls with aws-lc-rs (post-quantum key exchange; AWS-LC's licence checked GPL-compatible), the system's CA store or a chosen CA file, no way to accept any certificate, `http://` only to this computer; bounded answers, same-server redirects only | 4.5, 9 |
-| 2026-12-22 | Vault OIDC sign-in as Vault's CLI does it (loopback callback, `localhost:8250` by default), with a client nonce, the `state` and `Host` checked by my-cm; Vault itself does PKCE and the ID-token nonce | 4.5 |
-| 2026-12-22 | Signed SSH certificates from Vault checked before use: key, principals, validity, time to live, serial, pinned CA | 4.5 |
+| 2026-12-22 | HashiCorp Vault / OpenBao client (`crates/hashivault`): hyper 1's HTTP/1.1 connection API over the broker's socket; rustls with aws-lc-rs (post-quantum key exchange; AWS-LC's licence checked GPL-compatible), the system's CA bundle read from fixed paths (never from `SSL_CERT_FILE`) or a chosen CA file, no way to accept any certificate, `http://` only to this computer and `localhost` never resolved; bounded answers, redirects only to the same server under its API root | 4.5, 9 |
+| 2026-12-22 | Vault OIDC sign-in as Vault's CLI does it (loopback callback, `localhost:8250` by default, held on both `127.0.0.1` and `::1`), with a client nonce, the `state`, `redirect_uri` and `Host` checked by my-cm, stray requests ignored; Vault itself does PKCE and the ID-token nonce | 4.5 |
+| 2026-12-22 | Signed SSH certificates from Vault checked before use: key, principals, validity, time to live (always sent, 10 minutes by default), extensions (exactly as asked, or no permission beyond those accepted), serial, pinned CA; critical options shown | 4.5 |

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["app", "crates/platform", "crates/ipc", "crates/model", "crates/sources", "crates/sandbox", "crates/broker", "crates/worker", "crates/core", "crates/hostkeys", "crates/vault", "crates/terminal-wire", "crates/terminal", "crates/ssh-config"]
+members = ["app", "crates/platform", "crates/ipc", "crates/model", "crates/sources", "crates/sandbox", "crates/broker", "crates/worker", "crates/core", "crates/hostkeys", "crates/vault", "crates/terminal-wire", "crates/terminal", "crates/ssh-config", "crates/hashivault"]
 # The M0 research projects are standalone and build on their own.
 exclude = ["research"]
 
@@ -93,6 +93,20 @@ unicode-width = { version = "0.2.3", default-features = false }
 # terminal's byte filter (`crates/terminal/src/guard/osc.rs`) copies its state machine and works
 # around a bug of this version, so a new version is taken only with that file reviewed.
 vte = { version = "=0.15.0", default-features = false, features = ["std", "ansi"] }
+
+# The HashiCorp Vault / OpenBao client (crates/hashivault), ARCHITECTURE sections 2.3 and 9:
+# HTTP/1.1 through hyper's connection API over the socket the broker opened; TLS by rustls with
+# its default aws-lc-rs provider (post-quantum hybrid key exchange) and the system's CA bundle;
+# `rcgen` makes test certificates in tests only.
+bytes = { version = "1.12.2", default-features = false }
+http = { version = "1.6.0", default-features = false }
+http-body-util = { version = "0.1.5", default-features = false }
+hyper = { version = "1.13.1", default-features = false }
+hyper-util = { version = "0.1.22", default-features = false }
+rcgen = { version = "0.14.12", default-features = false }
+rustls = { version = "0.23.49", default-features = false }
+rustls-pki-types = { version = "1.16.0", default-features = false }
+tokio-rustls = { version = "0.26.6", default-features = false }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

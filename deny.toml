@@ -31,6 +31,7 @@ allow = [
     "Apache-2.0 WITH LLVM-exception", # Apache-2.0 plus a permission; rustix, linux-raw-sys
     "BSD-3-Clause",                   # seccompiler
     "GPL-3.0-or-later",               # my-cm's own crates
+    "ISC",                            # rustls-webpki, untrusted, aws-lc-rs and AWS-LC (hashivault's TLS)
     "MIT",
     "Unicode-3.0",                    # unicode-ident's tables
     "Unlicense",                      # memchr, termcolor (also MIT)

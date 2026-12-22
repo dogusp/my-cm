@@ -135,6 +135,12 @@ confined, and CI is green.
 - Quick connect (Ctrl+Shift+K), `ssh://`, `rdp://`, `vnc://` handlers.
 - Packaging (Flatpak, `.rpm`, `.deb`: decided with the owner), the changelog, third-party
   licences; release preparation stops before tagging (CLAUDE.md: the owner says when).
+  - [ ] Flatpak: the host's CA trust for HashiCorp Vault / OpenBao. In the sandbox the system
+    bundle is the runtime's, so a company CA installed on the host is not trusted
+    (ARCHITECTURE 4.5); choose between the `host-etc` permission (read
+    `/run/host/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem` and the other distributions'
+    paths there first) and reading the host's trust anchors from Flatpak's p11-kit server
+    through PKCS#11, and test it with a CA installed on the host only.
 
 ## Small review findings, closed together before the first release
 
