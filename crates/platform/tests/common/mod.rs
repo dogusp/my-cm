@@ -8,7 +8,7 @@
 
 #![allow(dead_code, unreachable_pub, missing_docs)]
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, Command, Stdio};
 
 /// How long a private bus may live at most, whatever happens to the test process.
@@ -197,7 +197,7 @@ pub fn foreign_name_owner(
         .args([address, name])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()?;
     let mut line = String::new();
     if let Some(stdout) = child.stdout.take() {
@@ -213,7 +213,18 @@ pub fn foreign_name_owner(
             owner.pid = pid;
             Ok(owner)
         }
-        None => Err(format!("the foreign owner did not get the name: {line:?}").into()),
+        None => {
+            // Say why (a missing `dbus` module, a refused name), so a broken test environment
+            // is not mistaken for a broken claim.
+            // Closing its stdin ends it (it may be waiting there after "refused"), so reading
+            // its stderr to the end cannot hang.
+            drop(owner.child.stdin.take());
+            let mut why = String::new();
+            if let Some(stderr) = owner.child.stderr.take() {
+                stderr.take(4096).read_to_string(&mut why)?;
+            }
+            Err(format!("the foreign owner did not get the name: {line:?}; stderr: {why:?}").into())
+        }
     }
 }
 

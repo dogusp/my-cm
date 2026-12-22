@@ -59,6 +59,7 @@ jobs:
         shell: setpriv --reuid=builder --regid=builder --init-groups env HOME=/home/builder bash --noprofile --norc -euo pipefail {0}
     steps:
       - name: Install the build dependencies
+        # python3-dbus: the platform tests' foreign name owner is a small dbus-python script.
         # lld: qt-build-utils (cxx-qt) asks for `-fuse-ld=lld` when lld is installed, as on the
         # development machine, and otherwise warns that GNU ld.bfd "will likely fail"; with it
         # the build script takes the same path in CI as at home.
@@ -68,7 +69,7 @@ jobs:
             git tar gzip zstd findutils util-linux shadow-utils python3 \
             gcc gcc-c++ lld rustup \
             qt6-qtbase-devel qt6-qtdeclarative-devel libxcb-devel \
-            mesa-dri-drivers dbus-daemon
+            mesa-dri-drivers dbus-daemon python3-dbus
           rpm -q qt6-qtbase-devel qt6-qtdeclarative-devel
 
       - name: Check out
@@ -171,7 +172,7 @@ jobs:
       - name: Install the test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends dbus-daemon
+          sudo apt-get install -y --no-install-recommends dbus-daemon python3-dbus
 
       - name: Install Rust
         # The runner's rustup; channel and components from rust-toolchain.toml.
@@ -274,7 +275,9 @@ jobs:
           fi
           for target in $targets; do
             echo "::group::$target"
-            cargo fuzz run "$target" -- -max_total_time="$FUZZ_SECONDS"
+            # The prebuilt cargo-fuzz is a musl binary and defaults to its own target triple,
+            # which cannot take a sanitizer; the targets are built for the runner's glibc.
+            cargo fuzz run --target x86_64-unknown-linux-gnu "$target" -- -max_total_time="$FUZZ_SECONDS"
             echo "::endgroup::"
           done
 
