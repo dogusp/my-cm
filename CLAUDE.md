@@ -97,7 +97,8 @@ skeleton.
   idle on an agent: they run in the background while independent work goes on.
 - **Commit to `main` without asking**: the owner's approval for this repository (2026-12-16).
   Small commits, each passing the checks above; no AI attribution trailers in commit messages.
-  **Pushing still asks each time** (the owner's global rule). CI must stay green.
+  **Pushing is allowed too** (the owner, 2026-12-22: "commit ve push serbest"), to `main` on
+  GitHub, after the checks above and a look at the diff for anything private. CI must stay green.
 - **No InfraWise Desk items for this project** (the owner, 2026-12-16): progress is kept in
   `docs/ROADMAP.md` and in Claude's project memory instead.
 - **Never release on your own.** No version tag, no GitHub release, no package published until the
