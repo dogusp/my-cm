@@ -427,8 +427,11 @@ OpenSSH's order, empty principals refused, CA signatures by SHA-1 RSA or DSA nev
 my-cm writes its own file in OpenSSH's format with names in clear (`HashKnownHosts no`, the
 upstream and Fedora default: the source file already names the host), atomically, mode 0600,
 never touching the user's `~/.ssh/known_hosts`, which is read; an unreadable file of ours fails
-closed. Writers hold a lock across read, change and rename (a mutex and `flock` on a lock file
-beside it), each with its own exclusive temporary file; trusting a host re-reads under the lock
+closed. Writers hold a lock across read, change and rename (a first-come, first-served turn
+among the threads of the process, then blocking `flock` on a gate file and a lock file beside
+it, so a process that just released cannot overtake a waiter; one 10 s deadline for both,
+without polling), each with its own exclusive temporary file, and leftover temporary files of
+ours are removed under the lock; trusting a host re-reads under the lock
 and refuses if its key changed meanwhile. `StrictHostKeyChecking` is read but never obeyed: the
 check cannot be switched off. `RevokedHostKeys` is honoured: key revocation lists (OpenSSH's
 `PROTOCOL.krl`: certificate serials, ranges and bitmaps, key ids, explicit keys, SHA-1 and SHA-256
@@ -566,25 +569,41 @@ before `vte` does:
   checked against `vte` by differential property tests); titles plain, at most 1024 bytes; at
   most 16 combining marks per cell.
 - **Work per step is bounded**: `ESC # 8`, erases, scrolls and `CSI n b` (REP) touch many cells
-  for few bytes, so the filter counts their cells and ends a step after one screen's worth
-  (at least 64 Ki cells); `Terminal::feed` parses until a deadline and returns what it took, and
-  the worker answers the window between steps. A repeat beyond the screen is cut to the screen
-  plus its remainder modulo the line length (the screen ends the same; only the scrollback holds
-  fewer copies). Measured in release (4 KiB of REP or DECALN): the longest step 6 ms at 200 by
-  50, 36 ms at 2048 by 1024 (a single DECALN there takes up to 34 ms); before, one call took
-  0.9 s of REP and 11.7 s of DECALN. A server can still keep its own worker busy (4 KiB of
-  DECALN at the largest size is 9 s of work), never the window.
-- **Synchronised updates** (mode 2026) hold frames back, at most 150 ms from their start; `vte`'s
-  own 2 MiB buffer is never used, since it parses the whole update in one go.
+  for few bytes, and in insert mode (`CSI 4 h`) every printed character shifts the rest of its
+  line, so the filter counts their cells (a repeated character 8, a line more in insert mode;
+  a byte of text 1, a line more in insert mode) and ends a step after one screen's worth (at
+  least 64 Ki cells); `Terminal::feed` parses until a deadline and returns what it took, and the
+  worker answers the window between steps. The filter follows insert mode as `vte` and `Term`
+  do (`CSI … 4 … h`/`l` without intermediates, reset by RIS) and takes the emulator's own mode
+  before every step.
+  A repeat larger than what is left of a step is **split, never shortened** (decided
+  2026-12-22, after a review showed that cutting it by the screen's geometry was wrong for a
+  wide character on an odd number of columns and for combining marks on small screens): the
+  sequence reaches the parser made unknown (an intermediate `$`), then `CSI k b` for what fits,
+  and the rest in the next steps before any further input; the worker feeds again while
+  `Terminal::output_pending` says so. `vte` 0.15.0 changes the repeated character only when it
+  prints one, so the parts add up to exactly the repeat for every width and mode, scrollback
+  and view included; a differential property test against an unfiltered `Term` checks the
+  screen, the scrollback, the cursor and the modes.
+  STEP_COSTS_PLACEHOLDER
+  A server can still keep its own worker busy (4 KiB of REP in insert mode at the largest size
+  is minutes of work), never the window.
+- **Synchronised updates** (mode 2026) hold frames back at most 150 ms between two frames: the
+  time counts from the first hold since the window was last brought up to date, so an update
+  that ends and another that begins (in one read or across reads) do not renew it (a review
+  found that renewing let a server hold frames back for good, 2026-12-22). `vte`'s own 2 MiB
+  buffer is never used, since it parses the whole update in one go.
 - **Frames** are rows re-encoded and diffed against the rows last sent (exact by construction,
-  alacritty's own damage is not used), in chunks of at most 48 KiB, at most two frames in flight.
+  alacritty's own damage is not used), in chunks of at most 48 KiB, at most two frames in flight;
+  a new title goes only with a frame, so at most one title per frame.
   Their types live in `crates/terminal-wire`, which has no emulator: the main process's
   `TerminalSession` accepts only sizes the window asked for (each frame names the resize it
   follows), at most one screen of cells per frame, one-column characters in text spans and
   width-checked clusters, cursor and overlays inside the grid; copied text, hyperlink and search
   answers only after the window's own question (one copy at a time, at most 16 MiB), the link and
-  title checked again, the bell and clipboard notices at most once a second. A message it refuses
-  ends the session.
+  title checked again, the bell and clipboard notices at most once a second; no frame beyond
+  two after the last one the window reported shown, no second title before a frame. A message
+  it refuses ends the session.
 - **Search** runs on a budget (100 ms, 10,000 counted matches, 2048 highlighted); copies over
   16 MiB are refused and sent in 32 KiB chunks.
 - **Paste** follows xterm's `allowPasteControls=false`, bracketed by the mode when it starts,

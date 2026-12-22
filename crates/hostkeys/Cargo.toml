@@ -1,0 +1,48 @@
+[package]
+name = "my-cm-hostkeys"
+description = "SSH host-key trust for my-cm's main process: OpenSSH known_hosts, host certificates, fingerprints"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Constant-time Base64 for key blobs and hashed host names (`alloc` for `decode_vec`).
+base64ct = { workspace = true, features = ["alloc"] }
+# HMAC-SHA1 of hashed known_hosts names (`|1|salt|hash`, OpenSSH `hostfile.c`).
+hmac.workspace = true
+sha1.workspace = true
+# RSA PKCS#1 v1.5 verification for CA keys larger than `ssh-key` verifies (8,193 to 16,384 bits).
+rsa = { workspace = true, features = ["pkcs1v15"] }
+# `fs`: open files without blocking and check them on the descriptor (`fstat`), and `flock` the
+# lock file that serialises writers of our known_hosts across processes.
+rustix = { workspace = true, features = ["std", "fs"] }
+# The `Verifier` trait: a certificate's CA signature is checked over the bytes received.
+signature.workspace = true
+# Public keys, host certificates and their signatures. Every key type OpenSSH 10.6 offers as a
+# host key or accepts as a CA by default (`CASignatureAlgorithms`): Ed25519, ECDSA P-256/384/521,
+# RSA (SHA-2 signatures only), the FIDO `sk-*` types and ML-DSA-44+Ed25519. `sha2` for SHA-256
+# fingerprints. No `rand_core`, `encryption` or `std`: this crate reads public data only.
+ssh-key = { workspace = true, features = [
+    "alloc",
+    "sha2",
+    "ecdsa",
+    "ed25519",
+    "p256",
+    "p384",
+    "p521",
+    "rsa",
+    "mldsa44-ed25519",
+] }
+# A temporary file with a random name created with `O_EXCL` in our known_hosts' folder, then
+# renamed over it: every writer gets its own temporary file.
+tempfile.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest = { workspace = true, features = ["std"] }
