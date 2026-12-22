@@ -57,6 +57,12 @@ These are the decisions behind every screen, each with its reason.
 
 my-mail's graphite palette. Names are the token names the interface uses.
 
+**Which theme** (2026-12-22): the desktop's light/dark preference from the Settings portal
+(`color-scheme`), followed live; Settings → Appearance can fix it to light or dark. When the
+desktop states no preference, or there is no portal, my-cm is **dark**: every screen was drawn
+and approved in dark first, and a connection manager is mostly terminals and remote screens on
+the dark surround. The portal's high-contrast preference is read but has no tokens yet.
+
 | Token | Dark | Light | Use |
 | --- | --- | --- | --- |
 | `win` | `#14171c` | `#e1e4ea` | window background, title bar |

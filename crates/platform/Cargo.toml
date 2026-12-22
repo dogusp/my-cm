@@ -1,0 +1,29 @@
+[package]
+name = "my-cm-platform"
+description = "my-cm's life on the Linux desktop: single instance over D-Bus and the Settings portal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The Settings portal (light or dark, contrast); later the notification and file chooser portals.
+ashpd = { workspace = true, features = ["tokio", "settings"] }
+# Signal streams of zbus are `futures` streams.
+futures-util = { workspace = true, features = ["std"] }
+# Bounded decoding of what other programs send over D-Bus (the `wire` module).
+serde = { workspace = true, features = ["std"] }
+thiserror.workspace = true
+# Bounded request channel and timeouts; the D-Bus connection runs on the application's runtime.
+tokio = { workspace = true, features = ["sync", "time", "macros", "rt"] }
+# The session bus: the single-instance name and the `org.freedesktop.Application` interface.
+zbus = { workspace = true, features = ["tokio", "proxy", "service"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["sync", "time", "macros", "rt", "rt-multi-thread"] }

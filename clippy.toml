@@ -1,0 +1,5 @@
+# Tests may unwrap, expect and panic: a failing test should stop at the line that failed.
+# Library code may not (the workspace lints deny it).
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

@@ -1,0 +1,109 @@
+[workspace]
+resolver = "3"
+members = ["crates/platform"]
+# The M0 research projects are standalone and build on their own.
+exclude = ["research"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/dogusp/my-cm"
+rust-version = "1.100"
+publish = false
+
+# Shared dependency versions. A crate uses `name.workspace = true` and adds only the features it
+# needs. Each dependency is chosen as ARCHITECTURE section 9 says and written there when added.
+[workspace.dependencies]
+# Desktop integration (crates/platform): D-Bus and the portals, ARCHITECTURE section 6.
+ashpd = { version = "0.14.3", default-features = false }
+futures-util = { version = "0.3.34", default-features = false }
+# The interface (app): Qt Quick through cxx-qt, ARCHITECTURE section 5. One cxx-qt version for
+# all three; its API changes between minor versions (the cxx-qt-bridge skill).
+cc = "1.15.0"
+cxx = "1.0.206"
+cxx-qt = "0.10.0"
+cxx-qt-build = "0.10.0"
+cxx-qt-lib = { version = "0.10.0", default-features = false }
+# Logs (ARCHITECTURE section 7).
+tracing = { version = "0.1.45", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3.24", default-features = false }
+# Main ⇄ worker messages (crates/ipc), ARCHITECTURE section 2.4.
+postcard = { version = "1.2.0", default-features = false }
+proptest = { version = "1.12.0", default-features = false }
+rustix = { version = "1.1.7", default-features = false }
+serde = { version = "1.0.230", default-features = false }
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+tokio = { version = "1.55.0", default-features = false }
+# Pinned to 6.8.x: zbus has shipped breaking changes in minor releases; updates are deliberate.
+zbus = { version = "~6.8.0", default-features = false }
+
+# Worker confinement (crates/sandbox), ARCHITECTURE section 2.2: Landlock rulesets from the
+# Landlock maintainers' crate, seccomp-bpf compiled by Firecracker's `seccompiler`, and `libc` for
+# the few calls `rustix` does not wrap (clone3, execve, signal dispositions).
+landlock = "0.4.8"
+libc = "0.2.192"
+seccompiler = "0.5.0"
+
+# The vault (crates/vault), ARCHITECTURE section 3.2 and docs/VAULT-FORMAT.md: RustCrypto's
+# Argon2id, XChaCha20-Poly1305 and BLAKE2b (already in the tree through `argon2`), `ciborium` for
+# the CBOR contents, `secrecy`/`zeroize` for secrets in memory, `getrandom` for keys and nonces
+# from the kernel. `serde_json` reads the test vectors in tests only.
+argon2 = { version = "0.6.0", default-features = false }
+blake2 = { version = "0.11.0", default-features = false }
+chacha20poly1305 = { version = "0.11.0", default-features = false }
+ciborium = { version = "0.2.2", default-features = false }
+getrandom = { version = "0.4.4", default-features = false }
+secrecy = { version = "0.10.3", default-features = false }
+serde_json = { version = "1.0.157", default-features = false }
+zeroize = { version = "1.9.2", default-features = false }
+
+# Connections and sources (crates/model, crates/sources), ARCHITECTURE section 3.1 and
+# docs/source-format.md: `uuid` for version 7 ids, `toml_edit` to read and rewrite source files
+# keeping unknown keys and comments (bounded recursion by default; never enable `unbounded`).
+# Content hashes use `blake2` above.
+toml_edit = { version = "0.25.22", default-features = false }
+uuid = { version = "1.29.3", default-features = false }
+
+# SSH trust and configuration (crates/hostkeys, crates/ssh-config), ARCHITECTURE section 4.1:
+# RustCrypto's `ssh-key` (the version russh 0.66.2 uses, pinned exactly like russh) parses and
+# verifies keys and host certificates; HMAC-SHA1 (`hmac`, `sha1`) matches hashed known_hosts
+# names and computes `%C`; `base64ct` is constant-time Base64. `ssh2-config` (measured against
+# `ssh -G` in M0) reads `ssh_config`; `glob` is the crate it expands `Include` with, so the
+# bounds check walks exactly the same files.
+base64ct = { version = "1.8.3", default-features = false }
+glob = "0.3.4"
+hmac = { version = "0.13.0", default-features = false }
+sha1 = { version = "0.11.0", default-features = false }
+ssh-key = { version = "=0.7.1", default-features = false }
+ssh2-config = { version = "=0.10.0", default-features = false }
+
+# The terminal core (crates/terminal), ARCHITECTURE section 4.4: `alacritty_terminal` pinned
+# exactly (its `Term` and `vte` only; no `serde` feature), as measured in `research/m0/terminal/`.
+# `unicode-width` and `cursor-icon` are crates it already uses, named here for the width test of
+# zero-width characters and for the one `vte` handler method that takes a `CursorIcon`.
+alacritty_terminal = { version = "=0.26.0", default-features = false }
+cursor-icon = { version = "1.2.0", default-features = false }
+unicode-width = { version = "0.2.3", default-features = false }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "warn"
+print_stderr = "warn"
+undocumented_unsafe_blocks = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "unwind"

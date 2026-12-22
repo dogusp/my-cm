@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=my-cm
+GenericName=Connection Manager
+Comment=Keep and open SSH, RDP and VNC connections
+Keywords=ssh;rdp;vnc;sftp;remote;desktop;terminal;connection;
+Categories=Network;RemoteAccess;
+Exec=my-cm
+TryExec=my-cm
+Terminal=false
+StartupNotify=true
+StartupWMClass=io.github.dogusp.MyCm
+SingleMainWindow=true
