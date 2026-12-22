@@ -263,7 +263,8 @@ Findings that are neither credential, security, data-loss nor crash problems wai
 - [ ] M2, with the item above (decided 2026-12-22, DESIGN "Move to and Copy to another
   source"): find the connections that use an item as their jump host, so Move to can list them
   before a move to another source (Copy here the default); mark a connection whose jump host is
-  not found ("jump host not found" in the tree and the editor) whatever removed it, and stop its
+  not found ("no jump host" in the tree, DESIGN `tree-marks.png`; the sentence in the editor)
+  whatever removed it, and stop its
   connecting at that step, never skipping the jump or taking another connection of that name.
 - [ ] The credential-to-host binding (ARCHITECTURE 10.3) also covers the RDP gateway host, which
   receives the connection's credential by default.

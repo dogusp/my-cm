@@ -199,6 +199,10 @@ skeleton.
   adding a source names it from the folder, moving one copies, verifies and never deletes the
   old folder; the approval card's states and the RDP, VNC and Settings pages still to draw are
   drawn and approved at their own step.
+- **Two more M2 drawings, approved by the owner** (2026-12-22): `move-to-jump-host` (moving a
+  connection others use as their jump host: the dependents listed, Copy here the default) and
+  `tree-marks` ("no jump host" and "same name" as short words at the row's end, the full sentence
+  in the tooltip and the accessible description).
 
 ## Open decisions (with the owner, 2026-12-16)
 

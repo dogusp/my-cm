@@ -191,8 +191,8 @@ follows the tokens above the same way the drawn light pairs do.
 | ![](design/screens/editor-advanced.png) `editor-advanced.png` | **Drawn and approved by the owner 2026-12-22.** SSH's Advanced page, shown for `web-02`: the proxy command shown whole, the host-key alias, known-hosts and revoked-keys files, keep-alive, the settings this version does not know; the card that says the connection's powers are off until allowed on this computer, listing each with its page. |
 | ![](design/screens/move-to.png) `move-to.png` | **Drawn and approved by the owner 2026-12-22.** Move to (and, with the same dialog, Copy to another source): sources and their folders, filter, the current folder marked "Here now", a read-only and offline source unavailable with its reason, a name already taken in the chosen folder (both kept, this one renamed), New folder. |
 | ![](design/screens/delete-folder.png) `delete-folder.png` | **Drawn and approved by the owner 2026-12-22.** Deleting a folder that holds files my-cm does not show: the files listed by path, plain text, bounded; who else loses them; Undo for 8 seconds; Cancel is the default; Open folder. |
-| ![](design/screens/move-to-jump-host.png) `move-to-jump-host.png` | **Drawn 2026-12-22, awaiting the owner's approval.** The Move dialog for a connection others go through (`bastion-01`, to My connections): the connections that go through it, five by name and "and 2 more", what a move does to them; Copy here is the default button, Move anyway the second; the new-id line for another source. |
-| ![](design/screens/tree-marks.png) `tree-marks.png` | **Drawn 2026-12-22, awaiting the owner's approval.** The pane's two marks: `web-02` "no jump host" (hovered, with its tooltip naming the missing jump host and what to do) and two `db-replica` rows "same name". Short words at the row's end in `warn`; the full sentence in the tooltip and the accessible description ("The M2 marks" below). |
+| ![](design/screens/move-to-jump-host.png) `move-to-jump-host.png` | **Drawn and approved by the owner 2026-12-22.** The Move dialog for a connection others go through (`bastion-01`, to My connections): the connections that go through it, five by name and "and 2 more", what a move does to them; Copy here is the default button, Move anyway the second; the new-id line for another source. |
+| ![](design/screens/tree-marks.png) `tree-marks.png` | **Drawn and approved by the owner 2026-12-22.** The pane's two marks: `web-02` "no jump host" (hovered, with its tooltip naming the missing jump host and what to do) and two `db-replica` rows "same name". Short words at the row's end in `warn`; the full sentence in the tooltip and the accessible description ("The M2 marks" below). |
 
 ### Trust
 
@@ -573,7 +573,7 @@ file chooser through the portal.
   A source is known by its own id, not by its folder, so its approvals, pinned identities and
   recent connections move with it (ARCHITECTURE 3.1).
 
-### The M2 marks in the tree (drawn 2026-12-22, awaiting the owner's approval)
+### The M2 marks in the tree (drawn and approved by the owner 2026-12-22)
 
 `tree-marks.png` and `move-to-jump-host.png`, each with its light pair.
 
