@@ -1,0 +1,323 @@
+# my-cm's CI: every push and pull request to main, Linux only (the `release` skill). It runs the
+# whole suite every time; locally only what changed is tested (CLAUDE.md, "Test what changed,
+# once"), so this is the safety net and must stay green.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # Daily, so a new RustSec advisory against an unchanged Cargo.lock is seen the day it appears.
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  # The whole workspace, the interface included, on Fedora: Qt 6.12 is packaged by Fedora 45 and
+  # not by any Ubuntu the runners offer. Fedora 45 is the oldest numbered release with Qt 6.12
+  # and also the newest; when Fedora 46 comes out it joins the matrix and 45 stays as the oldest.
+  fedora:
+    name: Fedora 45 (${{ matrix.toolchain }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # stable: fmt, clippy, docs and every test. msrv: the workspace compiles with the
+        # `rust-version` of Cargo.toml.
+        toolchain: [stable, msrv]
+    container:
+      # fedora:45, pinned by digest; refreshed by hand once a month (Dependabot does not update
+      # container images in workflows).
+      image: registry.fedoraproject.org/fedora:45@sha256:6cda55b92dd85975f68361e6be124ba5e2ff87264ddfebd778ef0bf07931db2b
+      # Docker's own seccomp profile answers clone3 with ENOSYS and refuses namespace flags, and
+      # its AppArmor profile forbids mount; both would test Docker instead of the kernel a desktop
+      # session sees. No capability is added and the tests run as an unprivileged user.
+      options: >-
+        --security-opt seccomp=unconfined
+        --security-opt apparmor=unconfined
+    env:
+      CARGO_HOME: /opt/cargo
+      RUSTUP_HOME: /opt/rustup
+    defaults:
+      run:
+        # Everything after the setup runs as `builder`, an unprivileged user: the sandbox, file
+        # permission and D-Bus tests mean nothing as root. Steps that need root say `shell: bash`.
+        shell: setpriv --reuid=builder --regid=builder --init-groups env HOME=/home/builder bash --noprofile --norc -euo pipefail {0}
+    steps:
+      - name: Install the build dependencies
+        # lld: qt-build-utils (cxx-qt) asks for `-fuse-ld=lld` when lld is installed, as on the
+        # development machine, and otherwise warns that GNU ld.bfd "will likely fail"; with it
+        # the build script takes the same path in CI as at home.
+        shell: bash
+        run: |
+          dnf -y --setopt=install_weak_deps=False install \
+            git tar gzip zstd findutils util-linux shadow-utils python3 \
+            gcc gcc-c++ lld rustup \
+            qt6-qtbase-devel qt6-qtdeclarative-devel libxcb-devel \
+            mesa-dri-drivers dbus-daemon
+          rpm -q qt6-qtbase-devel qt6-qtdeclarative-devel
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Create the unprivileged user
+        # As root: the runner's files for $GITHUB_ENV and $GITHUB_PATH are not writable by
+        # `builder`, so whatever later steps need is set here.
+        shell: bash
+        env:
+          TOOLCHAIN: ${{ matrix.toolchain }}
+        run: |
+          useradd --create-home builder
+          install -d -o builder -g builder "$CARGO_HOME" "$RUSTUP_HOME"
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          echo "$CARGO_HOME/bin" >>"$GITHUB_PATH"
+          if [[ "$TOOLCHAIN" == msrv ]]; then
+            msrv="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)"
+            if [[ -z "$msrv" ]]; then
+              echo "::error::no rust-version in Cargo.toml"
+              exit 1
+            fi
+            # Overrides rust-toolchain.toml for every later step.
+            echo "RUSTUP_TOOLCHAIN=$msrv" >>"$GITHUB_ENV"
+          fi
+
+      - name: Install Rust
+        run: |
+          rustup-init -y --no-modify-path --profile minimal --default-toolchain none
+          export PATH="$CARGO_HOME/bin:$PATH"
+          if [[ -n "${RUSTUP_TOOLCHAIN:-}" ]]; then
+            rustup toolchain install --profile minimal "$RUSTUP_TOOLCHAIN"
+          else
+            # The channel and components come from rust-toolchain.toml.
+            rustup toolchain install
+          fi
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.toolchain }}
+          cmd-format: setpriv --reuid=builder --regid=builder --init-groups env HOME=/home/builder {0}
+
+      - name: Give the restored cache to the unprivileged user
+        shell: bash
+        run: chown -R builder:builder "$GITHUB_WORKSPACE" "$CARGO_HOME"
+
+      - name: Show the toolchain and what the kernel offers the sandbox
+        run: |
+          rustc --version --verbose
+          qmake6 -query QT_VERSION
+          # The host restricts unprivileged user namespaces with AppArmor (Ubuntu's default), so
+          # this job tests the sandbox's Landlock-and-seccomp path; the `sandbox` job tests the
+          # path with namespaces.
+          .github/scripts/sandbox-environment.sh no-user-namespaces
+
+      - name: Formatting
+        if: matrix.toolchain == 'stable'
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        if: matrix.toolchain == 'stable'
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Documentation
+        if: matrix.toolchain == 'stable'
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --locked --workspace --no-deps
+
+      - name: Tests
+        if: matrix.toolchain == 'stable'
+        # Every test binary runs even after one fails, so one run shows every failure.
+        run: cargo test --locked --workspace --no-fail-fast
+
+      - name: Builds with the minimum supported Rust
+        if: matrix.toolchain == 'msrv'
+        run: cargo check --locked --workspace --all-targets
+
+  # Everything without the interface, straight on the runner's kernel with unprivileged user
+  # namespaces allowed, as on Fedora, Arch or Debian: the sandbox's full path (namespaces,
+  # Landlock, seccomp), which the container above cannot reach.
+  sandbox:
+    name: Sandbox with user namespaces (Ubuntu 26.04 host)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Allow unprivileged user namespaces
+        # Ubuntu's AppArmor restriction lets a namespace be created but nothing be mounted in it;
+        # turning it off gives the runner the kernel behaviour of the other distributions.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Install the test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dbus-daemon
+
+      - name: Install Rust
+        # The runner's rustup; channel and components from rust-toolchain.toml.
+        run: rustup toolchain install
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Show the toolchain and what the kernel offers the sandbox
+        run: |
+          rustc --version --verbose
+          .github/scripts/sandbox-environment.sh user-namespaces
+
+      - name: Tests without the interface
+        # The interface (my-cm) needs Qt 6.12 and runs in the Fedora job.
+        run: cargo test --locked --workspace --exclude my-cm --no-fail-fast
+
+  # Licences, advisories, duplicate versions and sources of the main workspace and of the fuzz
+  # workspace (deny.toml). cargo-deny reads the same RustSec database as cargo-audit, with one
+  # list of accepted advisories, so cargo-audit is not run as well.
+  deny:
+    name: cargo-deny
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      CARGO_DENY_VERSION: 0.22.3
+      CARGO_DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-deny
+        run: |
+          archive="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/$archive.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/$archive.tar.gz"
+          echo "$CARGO_DENY_SHA256  $RUNNER_TEMP/$archive.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive.tar.gz" -C "$RUNNER_TEMP"
+          install -D "$RUNNER_TEMP/$archive/cargo-deny" "$HOME/.local/bin/cargo-deny"
+          echo "$HOME/.local/bin" >>"$GITHUB_PATH"
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      # One deny.toml for both workspaces (cargo-deny finds it from fuzz/ upwards). Each run
+      # silences only the "not encountered" notice for what belongs to the other workspace: the
+      # libFuzzer licence exception here, the licences of the application crates there.
+      - name: Check the workspace
+        run: cargo deny --locked check -A license-exception-not-encountered
+
+      - name: Check the fuzz workspace
+        run: cargo deny --locked --manifest-path fuzz/Cargo.toml check -A license-not-encountered
+
+  # Every fuzz target for a minute on a pinned nightly: catches a parser that crashes on the inputs
+  # a short run finds. Long runs happen locally when a milestone closes (the `testing` skill).
+  fuzz:
+    name: Fuzz smoke runs
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      # A dated nightly, so a nightly regression does not turn CI red on its own; moved on
+      # deliberately, like any other pinned tool. Set for every step, so the cache action sees it.
+      RUSTUP_TOOLCHAIN: nightly-2026-12-15
+      CARGO_FUZZ_VERSION: 0.13.2
+      CARGO_FUZZ_SHA256: b5b704018b63e0f151c17a057ac53b5111e1db545d1b9f72fee79f08a545931c
+      FUZZ_SECONDS: "60"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the nightly toolchain and cargo-fuzz
+        run: |
+          rustup toolchain install --profile minimal "$RUSTUP_TOOLCHAIN"
+          archive="cargo-fuzz-${CARGO_FUZZ_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/rust-fuzz/cargo-fuzz/releases/download/${CARGO_FUZZ_VERSION}/$archive"
+          echo "$CARGO_FUZZ_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$HOME/.local/bin" cargo-fuzz
+          echo "$HOME/.local/bin" >>"$GITHUB_PATH"
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: fuzz -> target
+
+      - name: Run every target
+        working-directory: fuzz
+        run: |
+          # cargo-fuzz has no --locked; this fails if fuzz/Cargo.lock is not up to date.
+          cargo fetch --locked
+          targets="$(cargo fuzz list)"
+          if [[ -z "$targets" ]]; then
+            echo "::error::cargo fuzz list found no targets"
+            exit 1
+          fi
+          for target in $targets; do
+            echo "::group::$target"
+            cargo fuzz run "$target" -- -max_total_time="$FUZZ_SECONDS"
+            echo "::endgroup::"
+          done
+
+      - name: Keep the crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # Everything that is not Rust: the Claude Code hooks (they run code on the machine of anyone who
+  # opens the repository), the desktop entry, and the workflows themselves.
+  checks:
+    name: Hooks, desktop entry and workflows
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Hook tests
+        run: python3 -I -m unittest discover -s .claude/hooks -p 'test_*.py'
+
+      - name: Desktop entry
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends desktop-file-utils
+          desktop-file-validate data/*.desktop
+
+      - name: Workflows and their scripts
+        # actionlint runs shellcheck (preinstalled on the runner) on every `run:` block.
+        run: |
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+          shellcheck .github/scripts/*.sh

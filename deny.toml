@@ -1,0 +1,66 @@
+# cargo-deny: licences, advisories, duplicate versions and sources of every crate we build
+# (ARCHITECTURE section 9). CI runs `cargo deny --locked check`; a failure here blocks the build.
+
+[graph]
+# my-cm is Linux only: crates pulled in only for other systems (windows-sys, wasi, r-efi…) are
+# not built, so they are left out of every check here.
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+# Every crate is checked with the features it is really built with.
+all-features = false
+# Test-only crates are checked too: they run on our machines and in CI.
+exclude-dev = false
+
+[advisories]
+# The RustSec advisory database (https://rustsec.org).
+db-urls = ["https://github.com/rustsec/advisory-db"]
+# Vulnerabilities always fail. Unsound and unmaintained crates fail too, direct or not: an
+# unmaintained crate gets no security fixes, so it is replaced or its advisory is accepted here,
+# by ID, with a reason and a date.
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Only licences compatible with GPL-3.0-or-later, the licence of my-cm (the FSF's list of
+# GPL-compatible licences). A new licence is added here in the same commit as the crate that
+# brings it, after checking it against that list; a dual-licensed crate passes when one of its
+# choices is here.
+allow = [
+    "Apache-2.0",                     # compatible with GPLv3 (not with GPLv2)
+    "Apache-2.0 WITH LLVM-exception", # Apache-2.0 plus a permission; rustix, linux-raw-sys
+    "BSD-3-Clause",                   # seccompiler
+    "GPL-3.0-or-later",               # my-cm's own crates
+    "MIT",
+    "Unicode-3.0",                    # unicode-ident's tables
+    "Unlicense",                      # memchr, termcolor (also MIT)
+    "Zlib",                           # foldhash
+]
+confidence-threshold = 0.93
+# Licences allowed for one crate only.
+exceptions = [
+    # libFuzzer, built into the fuzz targets (fuzz/, never shipped); NCSA is GPL-compatible.
+    { crate = "libfuzzer-sys", allow = ["NCSA"] },
+]
+# A licence listed above that no crate uses any more is a stale permission: remove it.
+unused-allowed-license = "warn"
+
+[licenses.private]
+# Our own crates are `publish = false`; they are GPL-3.0-or-later and are checked as above.
+ignore = false
+
+[bans]
+# Two versions of one crate cost build time and size; they are reported, and removed when the
+# crates that pin the older one allow it, but they do not block a build.
+multiple-versions = "warn"
+# Every dependency names a version (path dependencies between our own crates excepted).
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+
+[sources]
+# crates.io only: no git dependencies, no other registries.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

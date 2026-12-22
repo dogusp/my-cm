@@ -1,0 +1,15 @@
+# Dependabot proposes updates of the GitHub Actions the workflows use, pinned by commit SHA with
+# the version in a comment (the `release` skill). Rust crates are updated deliberately, by hand,
+# each checked against ARCHITECTURE section 9; the Fedora image digest, the dated nightly and the
+# tools pinned by SHA-256 in ci.yml are refreshed by hand too.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: CI

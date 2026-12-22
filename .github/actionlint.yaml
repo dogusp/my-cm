@@ -1,0 +1,6 @@
+# actionlint's configuration. `ubuntu-26.04` is a GitHub-hosted runner (actions/runner-images),
+# newer than actionlint 1.7.12's list of labels; this key is how actionlint is told about a label
+# it does not know yet. Remove it once actionlint knows the label.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
