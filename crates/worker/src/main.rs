@@ -1,5 +1,5 @@
-//! `my-cm-worker`: one confined process per session (ARCHITECTURE section 2.2), and the broker's
-//! resolver helper (ARCHITECTURE section 2.3).
+//! `my-cm-worker`: one confined process per session (ARCHITECTURE section 2.2), the broker's
+//! resolver helper (ARCHITECTURE section 2.3) and the portal helper (ARCHITECTURE section 6).
 //!
 //! The main process starts it through `my_cm_sandbox::WorkerCommand` with the command line of
 //! [`my_cm_worker::Invocation`], no environment, and its channel on
@@ -7,13 +7,16 @@
 //! `my_cm_sandbox::MAP_WRITER_ROLE` as its first argument, it is the sandbox's map writer and
 //! does nothing else (`my_cm_sandbox::run_map_writer`). Otherwise, in order, the worker:
 //!
-//! 1. makes itself non-dumpable with no core dumps, then installs its panic hook
+//! 1. reads its role, makes itself non-dumpable with no core dumps (the portal helper: no core
+//!    dumps only), then installs its panic hook
 //!    (`worker::panic`): from then on a panic reports where it happened on the channel (never
 //!    what it said) and ends the process at once, so it can never hang;
-//! 2. reads its role from the command line; anything else ends it with
+//! 2. a command line that names no role ends it with
 //!    [`my_cm_worker::exit_code::USAGE`] before it touches the channel;
 //! 3. as the resolver, hands the channel to `my_cm_broker::run_resolver_helper`, which does one
-//!    lookup and returns;
+//!    lookup and returns; as the portal helper, hands it to
+//!    `my_cm_platform::portal::run_portal_helper`, which serves the portal calls until the main
+//!    process lets it go (it stays dumpable, step 1 only turns its core dumps off);
 //! 4. as a session worker: takes the channel and does the blocking version handshake; confines
 //!    itself with `my_cm_sandbox::confine` before it reads anything a server could have written,
 //!    on its only thread; reports `Ready` with what the sandbox enforced, or `Fatal` if it could

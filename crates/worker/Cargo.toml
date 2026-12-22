@@ -36,6 +36,8 @@ test = false
 my-cm-broker = { path = "../broker" }
 # The channel to the main process: handshake, Ready and Fatal reports, commands.
 my-cm-ipc = { path = "../ipc" }
+# The portal role: the portal helper runs in this executable.
+my-cm-platform = { path = "../platform" }
 # Confinement: `confine` with the role's policy before anything is read from a server.
 my-cm-sandbox = { path = "../sandbox" }
 # `_exit` in the panic hook, which must end the process without running any more of its code
@@ -61,4 +63,6 @@ rustix = { workspace = true, features = ["std", "net", "process", "fs"] }
 # `signal`: the workers these tests start are built with Tokio's signal driver, as in any build
 # together with a crate that turns on tokio's `signal` or `process` feature (my-cm's interface:
 # `signal`; zbus's `tokio` feature: `process`), so the sandbox is tested against it.
-tokio = { workspace = true, features = ["rt", "net", "time", "macros", "sync", "signal"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "net", "time", "macros", "sync", "signal"] }
+# The portal role's test: a fake portal on a private bus (platform's own test helpers).
+zbus = { workspace = true, features = ["tokio", "proxy", "service"] }

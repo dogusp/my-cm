@@ -20,6 +20,8 @@ my-cm-ipc = { path = "../ipc" }
 # The one rule for text shown on one line (`is_plain_line`), for what a worker writes in an
 # error. The core will hold the connection model itself from M2 on.
 my-cm-model = { path = "../model" }
+# The portal helper's client: the main process's side of the portal calls.
+my-cm-platform = { path = "../platform" }
 # Spawning the worker (clone3 + execve, cleared environment, pidfd), the kernel probe, the
 # Landlock threshold.
 my-cm-sandbox = { path = "../sandbox" }

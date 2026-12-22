@@ -10,6 +10,10 @@
 //!   activation token so the window can be raised on Wayland, and exits.
 //! - [`appearance`]: the light or dark and high contrast preferences of the desktop, from the
 //!   Settings portal, read once and then followed as they change.
+//! - [`portal`]: the portal helper, the separate process that makes the portal calls (the
+//!   portal refuses the main process, which is not dumpable): its side
+//!   ([`portal::run_portal_helper`]) and the main process's ([`portal::PortalClient`]): file
+//!   choosers, notifications, opening links and the appearance.
 //!
 //! Text from other programs (links, tokens, error messages) is bounded while it is decoded and
 //! reaches the application only checked or escaped.
@@ -85,6 +89,7 @@ pub mod appearance;
 mod bus;
 pub mod instance;
 mod peer;
+pub mod portal;
 mod text;
 mod wire;
 

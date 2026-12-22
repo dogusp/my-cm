@@ -64,6 +64,12 @@ pub enum Error {
     )]
     ReducedNameResolution,
 
+    /// A policy that [stays dumpable](crate::Policy::stay_dumpable) must do without namespaces
+    /// ([`Policy::without_namespaces`](crate::Policy::without_namespaces)) and cannot be a name
+    /// resolver's: the namespace wall relies on the process being non-dumpable.
+    #[error("a process that stays dumpable cannot use the namespace wall")]
+    DumpableWithNamespaces,
+
     /// A name resolver's file system cannot be walled off: no Landlock, and the empty root of
     /// its namespaces could not be built.
     #[error(

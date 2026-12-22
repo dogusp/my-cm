@@ -57,6 +57,12 @@ pub(crate) fn tracer() -> Result<u64, Error> {
 pub(crate) fn no_dumps() -> Result<(), Error> {
     rustix::process::set_dumpable_behavior(DumpableBehavior::NotDumpable)
         .map_err(step("PR_SET_DUMPABLE 0"))?;
+    no_core_dumps()
+}
+
+/// No core dumps, by the core limit alone (a hard `RLIMIT_CORE` of 0): for a process that must
+/// stay dumpable ([`crate::Policy::stay_dumpable`]).
+pub(crate) fn no_core_dumps() -> Result<(), Error> {
     rustix::process::setrlimit(
         Resource::Core,
         Rlimit {

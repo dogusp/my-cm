@@ -63,6 +63,17 @@ confined, and CI is green.
 - The vault: format spec (`docs/VAULT-FORMAT.md`) with test vectors, first start, unlock, lock on
   idle and screen lock, Secret Service unlock, credentials settings, credential names and their
   set-up (DESIGN `credentials.png`, `setup-name.png`).
+  - [ ] Inside Flatpak, the vault key through the Secret portal (ARCHITECTURE 6): the main
+    process makes a pipe and sends its write end through the portal helper in the one helper
+    message type that may carry a descriptor (typed, documented, the protocol version raised);
+    the helper hands it to `RetrieveSecret` and closes its copy unread; the main process reads
+    the key from the read end. No secret passes through the helper; a test proves the helper
+    never reads the descriptor. The rules of ARCHITECTURE 6: `RetrieveSecret` only through a
+    helper started for that call and ended after it; the portal key only ever opens a separate
+    automatic-unlock slot, enrolled or replaced only right after a master-password unlock at
+    the user's request; a key that does not open the existing slot is refused and the master
+    password asked, the slot untouched. The pipe does not protect against an exploited or traced
+    helper (it can read the key or choose it at enrolment): written in ARCHITECTURE 10.5.
 - HashiCorp Vault / OpenBao: sign-in (OIDC, LDAP, user name, token), KV v2 secrets, the
   vault-client helper; live tests against both in containers.
   - [x] The client library `crates/hashivault` (2026-12-22, ARCHITECTURE 4.5): KV v2 read,
@@ -151,6 +162,18 @@ Findings that are neither credential, security, data-loss nor crash problems wai
   around it.
 - [ ] Document the mixed Flatpak and host install (the bus reports the proxy's process).
 - [ ] Tests: owner gone at the re-check; `StillQuitting`; dropping a `Primary` outside a runtime.
+- [ ] Portal helper, at the end of M1 (2026-12-22): check on GNOME (xdg-desktop-portal-gnome,
+  GNOME Shell's notification server) that a notification's title and body are shown as plain
+  text with the look-alikes for `<`, `>` and `&` (`portal/values.rs`, `Notification`), and that
+  the helper runs, follows light or dark and opens the file chooser there; only KDE Plasma 6.8
+  could be checked so far (no GNOME portal backend on the development machine). Also check
+  whether GNOME Shell turns plain URLs in a body into links (it may linkify them even without
+  markup); if it does, notification text that can name something from a shared source must
+  not carry a URL-like string, or must break it.
+- [ ] Portal helper: on KDE the backend passed `<b>` and `&amp;` to its notification server
+  unchanged, and that server advertises `body-markup`; whether the popup rendered them could not
+  be seen (popups were not shown during the check). The look-alikes make it moot; confirm on
+  screen during the end-of-milestone runs.
 
 **`crates/ipc`**
 - [ ] `AsyncWorkerEndpoint::present` is not cancel safe (a dropped future leaves the buffer held

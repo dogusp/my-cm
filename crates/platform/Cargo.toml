@@ -11,19 +11,44 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Exposes the main process's decoding of the portal helper's messages to the cargo-fuzz target
+# in `fuzz/` (`portal::fuzz_helper_answer`, hidden from the documentation); never enabled by the
+# application.
+fuzzing = []
+
 [dependencies]
 # The Settings portal (light or dark, contrast); later the notification and file chooser portals.
 ashpd = { workspace = true, features = ["tokio", "settings"] }
 # Signal streams of zbus are `futures` streams.
 futures-util = { workspace = true, features = ["std"] }
-# Bounded decoding of what other programs send over D-Bus (the `wire` module).
-serde = { workspace = true, features = ["std"] }
+# The portal helper's channel: a typed helper endpoint (handshake, bounded packets, no
+# descriptors), and the confinement report it shares with the session workers.
+my-cm-ipc = { path = "../ipc" }
+# The portal helper confines itself as the workers do.
+my-cm-sandbox = { path = "../sandbox" }
+# The one rule for plain text (`is_plain_line`), for every text the portal helper passes on:
+# titles, labels, notification text and chosen paths.
+my-cm-model = { path = "../model" }
+# Bounded decoding of what other programs send over D-Bus (the `wire` module), and the portal
+# helper's messages (`portal::protocol`).
+serde = { workspace = true, features = ["std", "derive"] }
+# The portal helper's own resource limits, and the user ID for the default bus address.
+rustix = { workspace = true, features = ["std", "process"] }
 thiserror.workspace = true
 # Bounded request channel and timeouts; the D-Bus connection runs on the application's runtime.
-tokio = { workspace = true, features = ["sync", "time", "macros", "rt"] }
+# `net` for the portal helper's own runtime, which drives its channel and bus socket.
+tokio = { workspace = true, features = ["sync", "time", "macros", "rt", "net"] }
 # The session bus: the single-instance name and the `org.freedesktop.Application` interface.
 zbus = { workspace = true, features = ["tokio", "proxy", "service"] }
 
 [dev-dependencies]
+proptest = { workspace = true, features = ["std"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["sync", "time", "macros", "rt", "rt-multi-thread"] }
+
+# The portal helper's tests re-execute their own binary as the helper, which must be
+# single-threaded to confine itself; libtest would run it on a thread of its own.
+[[test]]
+name = "portal_helper"
+harness = false

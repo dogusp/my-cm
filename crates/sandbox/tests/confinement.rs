@@ -175,6 +175,11 @@ mod helper {
                 std::thread::sleep(std::time::Duration::from_secs(60));
                 std::process::exit(0)
             }
+            "stay_dumpable" => stay_dumpable(),
+            "dumpable_with_namespaces" => {
+                confine_or_exit(&Policy::new().stay_dumpable());
+                std::process::exit(0)
+            }
             "attacker" => attacker(args),
             "canary_confine" => canary_confine(walls),
             "map_attacker" => map_attacker(args),
@@ -245,6 +250,23 @@ mod helper {
         println!("uid={}", rustix::process::getuid().as_raw());
         println!("stat_etc={}", errno(rustix::fs::stat("/etc")));
         println!("stat_proc={}", errno(rustix::fs::stat("/proc/self")));
+        std::process::exit(0)
+    }
+
+    /// The portal helper's policy: dumpable, still without core dumps.
+    fn stay_dumpable() -> ! {
+        let policy = Policy::new()
+            .without_namespaces()
+            .allow_reduced_isolation()
+            .stay_dumpable();
+        let report = confine_or_exit(&policy);
+        print_report(&report);
+        println!(
+            "dumpable={:?}",
+            rustix::process::dumpable_behavior().map_err(|e| e.raw_os_error())
+        );
+        let core = rustix::process::getrlimit(rustix::process::Resource::Core);
+        println!("core={:?}/{:?}", core.current, core.maximum);
         std::process::exit(0)
     }
 
@@ -1570,6 +1592,23 @@ mod parent {
         .unwrap()
     }
 
+    /// A policy that stays dumpable is dumpable once confined, without core dumps, and still
+    /// under seccomp; with namespaces it is refused.
+    fn stay_dumpable() {
+        let dumpable = run("stay_dumpable", Walls::LandlockOnly, &[], Vec::new());
+        assert_eq!(dumpable.exit, WorkerExit::Exited(0), "{}", dumpable.output);
+        assert_eq!(dumpable.get("dumpable"), "Ok(Dumpable)");
+        assert_eq!(dumpable.get("core"), "Some(0)/Some(0)");
+        assert_eq!(dumpable.get("ns_created"), "none");
+        let refused = run("dumpable_with_namespaces", Walls::Both, &[], Vec::new());
+        assert_eq!(refused.exit, WorkerExit::Exited(2), "{}", refused.output);
+        assert!(
+            refused.get("confine_error").contains("dumpable"),
+            "{}",
+            refused.output
+        );
+    }
+
     fn report(walls: Walls) {
         let rw = tempfile::tempdir().unwrap();
         let ro = tempfile::tempdir().unwrap();
@@ -2459,6 +2498,7 @@ mod parent {
                 "a_denied_call_is_named_with_the_test_switch".into(),
                 Box::new(a_denied_call_is_named_with_the_test_switch),
             ),
+            ("a_policy_can_stay_dumpable".into(), Box::new(stay_dumpable)),
             (
                 "a_kept_directory_is_refused".into(),
                 Box::new(kept_directory),

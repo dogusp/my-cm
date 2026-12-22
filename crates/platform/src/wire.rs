@@ -31,9 +31,9 @@ pub(crate) const ACTIVATION_TOKEN_KEY: &str = "activation-token";
 pub(crate) const STARTUP_ID_KEY: &str = "desktop-startup-id";
 
 /// A string of at most `max` bytes, measured before it is copied.
-struct BoundedStr {
-    max: usize,
-    what: &'static str,
+pub(crate) struct BoundedStr {
+    pub(crate) max: usize,
+    pub(crate) what: &'static str,
 }
 
 impl<'de> DeserializeSeed<'de> for BoundedStr {

@@ -213,10 +213,11 @@ that descriptor (`execveat`): a program replaced later by a new file (as package
 never run by this my-cm; the descriptor fixes the file, not its contents, so an in-place rewrite
 by its owner would be. The
 session manager in `core` spawns it with an empty environment and only its IPC channel
-(descriptor 3), the role on its command line (`session`, or `resolver` for the resolver helper
-of 2.3, which shares the executable). The worker's first acts are `PR_SET_DUMPABLE` 0 and
-`RLIMIT_CORE` 0; then it reads its role, and a bad role or argument ends it before it touches
-descriptor 3. It reads nothing but the handshake before it confines itself, then reports `Ready`
+(descriptor 3), the role on its command line (`session`, `resolver` for the resolver helper
+of 2.3, or `portal` for the portal helper of 6, which share the executable). The worker's first
+act is to read its role, which takes no input but its own command line; then `RLIMIT_CORE` 0
+and, for every role but `portal` (which must stay dumpable, section 6), `PR_SET_DUMPABLE` 0. A
+bad role or argument ends it before it touches descriptor 3. It reads nothing but the handshake before it confines itself, then reports `Ready`
 with facts, not a verdict: the Landlock ABI enforced, whether seccomp is on, and which namespace
 steps succeeded (with the failing step and errno). The core decides with the same
 `Walls::from_facts` (no seccomp, or Reduced when the user did not allow it, ends the session),
@@ -849,27 +850,86 @@ and inside Flatpak.
 **Portal calls are made by a portal helper, not by the main process** (2026-12-22).
 xdg-desktop-portal tells host, Flatpak and Snap programs apart by opening `/proc/<pid>/root` of
 the caller, which a non-dumpable process refuses to the portal, so every portal call from the main
-process fails with `AccessDenied` (shown by the review of `app/`; a connection that called while
-still dumpable keeps working, but only until the portal restarts, which is no design to build
-on). The main process stays non-dumpable (2.1); a long-lived helper, the `portal` role of
-`my-cm-worker`, started from the pinned program at start-up, holds the session-bus connection for
-the portals: the Settings portal (light or dark and its changes), the file chooser (it returns
-the chosen paths, which the main process opens itself with `O_NOFOLLOW` and checks), notifications
-(text the main process composed, never server output), and opening links in the browser (OIDC
-sign-in). It holds no secret, reads no file and is confined as far as the job allows (seccomp;
-Landlock allowing only the session bus socket; no network). Its answers are plain bounded values
-that the main process checks like any other process's message; if it dies it is restarted, and
-until then my-cm keeps its last light or dark state. Inside Flatpak the Secret portal's per-app
-key would pass through it; that is decided with packaging. D-Bus calls that are not portals
-(the single-instance name, the Secret Service on the host, logind) stay in the main process: the
-bus authenticates them by `SO_PEERCRED`, which needs no `/proc` access.
+process fails with `AccessDenied` (shown by the review of `app/`, and measured on KDE Plasma 6.8
+with xdg-desktop-portal 1.22.2; a connection that called while still dumpable keeps working, but
+only until the portal restarts, which is no design to build on). The main process stays
+non-dumpable (2.1); a long-lived helper, the `portal` role of `my-cm-worker`, started from the
+pinned program at start-up, holds the session-bus connection for the portals: the Settings
+portal (light or dark and its changes), the file chooser (it returns the chosen **paths**, which
+the main process opens itself by the rules written on `PortalPath`: off the interface thread,
+`O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`, `fstat` for the type, bounded reads, saves through a
+temporary file and a rename), notifications (text the main process composed, never server
+output, with `<`, `>` and `&` replaced by look-alikes because a backend may read markup), and
+opening links in the browser (OIDC sign-in; `https`, or `http` to this computer only). It
+connects to the bus, then confines itself: seccomp (no `socket`, `connect`, `open`, `execve`);
+Landlock where the kernel has it, allowing **no file access, and from ABI 4 no network access**
+(the bus socket is already open; below ABI 4 Landlock has no network rights and seccomp's ban on
+`socket` covers that; on a kernel without Landlock, seccomp and the process hygiene alone, which
+is the reduced isolation allowed for it); only its channel and the bus socket kept, no core
+dumps, no file writes. Its answers are plain
+bounded values that the main process checks like any other process's message; it takes a
+`Response` only from the connection that answered the call that opened it; if it dies it is
+restarted (pauses doubling up to a minute), and until then my-cm keeps its last light or dark
+state; without a session bus, or with a bus address it cannot pass on, my-cm says so once and
+goes on without portals.
+
+What it is exposed to, said plainly (from the security review, 2026-12-22): its inputs are the
+main process, the portal, **and any program of the user on the session bus**, which can call
+its connection and send it unicast signals; its bus connection is a capability of the whole user
+(it could ask systemd to start a unit or read the Secret Service); and being dumpable it can be
+traced by its ancestors (`ptrace_scope` 1) or by every program of the user (`ptrace_scope` 0,
+which some distributions ship). Its walls are therefore defence in depth, not the boundary.
+Accepting reduced isolation for it (no namespaces, whatever the user chose for sessions) is
+right because everyone who can reach or trace it is already an unconfined program of the same
+user, who could do all of that directly; Flatpak applications without full session-bus access
+reach the bus only through `xdg-dbus-proxy`, which does not let them talk to it (one granted
+`--socket=session-bus` is, for this purpose, an unconfined program of the user).
+
+The rule that follows: **no secret ever passes through the portal helper**, in either direction.
+Its messages carry no descriptors, with one typed, documented exception planned for the Secret
+portal inside Flatpak: `org.freedesktop.portal.Secret.RetrieveSecret` writes the application's
+key into a descriptor the caller passes, so the main process creates a pipe, sends its write end
+through the helper in that one message type (the helper passes it to the portal and closes its
+copy without reading or writing it), and reads the key from the read end itself: the key goes
+from the portal straight into the main process. Built when the Secret portal path is (ROADMAP).
+
+What the pipe does and does not do: it keeps the key out of an **honest** helper's memory. It
+does not protect against a helper that has been exploited or is traced: such a helper can call
+`RetrieveSecret` itself and pass the key on (confidentiality), or hand the portal a descriptor
+of its own and write a key of its choosing into the main process's pipe (integrity: on first use
+the vault's automatic unlock would be enrolled under a key the attacker knows). The rules, the
+safest that keep automatic unlock possible inside Flatpak:
+
+- every `RetrieveSecret` goes through a portal helper **started for that call alone** and ended
+  after it, never the long-lived one, which bus peers can reach: a helper taken over earlier
+  cannot answer it;
+- the portal key never creates or replaces anything by itself: the vault always has its master
+  password, and automatic unlock is a separate key slot that wraps the vault key under a key
+  derived from the portal's secret;
+- that slot is enrolled, or replaced, only right after an unlock with the master password, at
+  the user's request (Settings → Security), never on first start and never silently;
+- at unlock, a portal key is accepted only if it opens the existing slot (the slot's AEAD
+  authenticates it); one that does not is refused, the user is told and asked for the master
+  password, and the slot is left as it is;
+- what remains is said plainly (10.5): a helper controlled by another program at the moment of
+  enrolment or unlock can learn or choose the automatic-unlock key, as any program of the user
+  can read the key kept in the Secret Service on the host; automatic unlock is opt-in for that
+  reason.
+D-Bus calls that are not portals (the single-instance name, the Secret Service on the host,
+logind) stay in the main process: the bus authenticates them by `SO_PEERCRED`, which needs no
+`/proc` access.
+
+Start-up is bounded on both sides: the helper waits at most 5 s for the bus, 5 s for the
+portal's registry and 5 s for the Settings portal (15 s together) and then reports what it has;
+the main process waits 20 s for that report. Every timeout of the helper and its keeper is
+checked when configured: longer than zero, at most an hour.
 
 | Need | How | Crate |
 | --- | --- | --- |
 | Vault key for automatic unlock, Vault token | Secret Service (D-Bus), or the Secret portal inside Flatpak | `oo7` |
-| Notifications while not in front | Notification portal | `ashpd` |
-| Choosing files to import, download targets, shared folders | File chooser portal (returns fds) | `ashpd` |
-| Light or dark | Settings portal `color-scheme`, with a manual override | `ashpd` |
+| Notifications while not in front | Notification portal, through the portal helper | `zbus` in the portal helper |
+| Choosing files to import, download targets, shared folders | File chooser portal (returns paths; the main process opens them by the rules on `PortalPath`) | `zbus` in the portal helper |
+| Light or dark | Settings portal `color-scheme`, through the portal helper, with a manual override | `zbus` in the portal helper |
 | Screen lock | logind / ScreenSaver signals | `zbus` |
 | `ssh://`, `rdp://`, `vnc://` links | `.desktop` file with `MimeType=x-scheme-handler/…`; open the connect dialog, never connect by themselves | — |
 | One instance | a D-Bus name; a second start passes its arguments to the first | `zbus` |
@@ -1002,6 +1062,7 @@ nothing in `crates/` depends on the interface toolkit).
 | **A writer of a shared source** (a colleague, or whoever took over their machine) | put any content into connection files: misleading names, hostile host names, `ProxyCommand`-like fields, huge files |
 | **A crafted import file** | the same, in other managers' formats |
 | **A malicious link** (`ssh://…` on a web page) | ask my-cm to connect somewhere |
+| **Another program of the same user on the session bus** (2026-12-22) | call the portal helper's bus connection and send it unicast signals, such as a forged `NameOwnerChanged` or a forged portal `Response` |
 | **Another local user** | read files with weak permissions, watch process lists |
 | **Thieves of a disk or a backup** | read the vault file offline |
 
@@ -1018,6 +1079,7 @@ nothing in `crates/` depends on the interface toolkit).
 | A shared source turns on settings that act on the user's computer (2026-12-22, from the review of `crates/sources`) | agent forwarding, X11 forwarding, tunnels (remote tunnels reach into the user's network, local and SOCKS listeners on anything but loopback face it), a key file path, a jump host that is one of the user's own connections, RDP printer and smart card sharing, and commands are **powers**: a connection from a shared source uses them only after the user approved them locally, keyed by (source, connection id, digest of exactly those settings) and asked again whenever the digest changes; until then its tunnels start by hand. A key file is read only if it is a regular file of bounded size, never blocking. The digest also covers the protocol, host, port and user the powers are used with, so moving an approved connection to another server asks again. `ProxyCommand` runs without a shell, or refuses shell metacharacters in what it expands (as OpenSSH 9.6 does after CVE-2023-51385). Local state (approvals, pinned identities, recent connections) is keyed by (source, id), never by the id alone; when two files claim one id, the file at the path that held it keeps it and the other is shown as a conflict, never loaded silently |
 | A shared source names a credential to exfiltrate it to an attacker's host | credentials are bound to connections by the user: the first time a shared connection uses a credential name with a host it has not been used with before, my-cm asks |
 | A link connects silently | links open the connect dialog filled in; they never connect by themselves |
+| A program on the session bus forges a portal answer to the portal helper (2026-12-22) | a `Response` is taken only from the connection that answered the call (the bus sets every sender); answers are bounded and checked again in the main process; the helper holds no secret, so tracing or driving it gains nothing the same user's program does not already have (section 6) |
 | Offline attack on the vault | Argon2id (256 MiB, 3 passes) and XChaCha20-Poly1305; the vault key is random, the password only wraps it |
 | Secrets leak to disk or other processes | zeroising types, no core dumps, `PR_SET_DUMPABLE` 0, no secrets in argv, environment, logs or files; clipboard copies cleared after 30 s and marked sensitive |
 | A network attacker between my-cm and HashiCorp Vault, or a hostile proxy or load balancer (2026-12-22) | TLS always verified (system CA store or the chosen CA), plain `http://` only to this computer, redirects followed only to the same server, answers bounded and parsed only in the vault-client helper; a forged OIDC callback (another `state`, another `Host`, a page on the web posting to the loopback port) is refused, and a stolen code is useless without the client nonce (4.5) |
@@ -1051,6 +1113,26 @@ nothing in `crates/` depends on the interface toolkit).
   included; a worker that is already traced refuses to confine itself, but a `/proc/<pid>/mem`
   descriptor opened in that moment cannot be detected. This is Linux's gap, not ours; Settings →
   Security says so when the setting is 0.
+- The portal helper stays dumpable and is reachable by every program of the user on the session
+  bus (section 6). Such a program can see the paths the user chooses and the notifications my-cm
+  shows, and could answer a file chooser in the portal's place if it also defeated the sender
+  check; it gains nothing it could not get as the same user, and no secret ever passes through
+  the helper.
+- Inside Flatpak, automatic unlock takes its key from the Secret portal through a helper started
+  for that one call (section 6). The pipe keeps the key out of an honest helper; a helper that
+  another program of the user exploits or traces at that moment can read the key, or put a key
+  of its choosing into the pipe at enrolment so that it knows the slot's key. A key that does
+  not open the existing slot is refused, and enrolment needs the master password, so the
+  attacker must act at that moment; the same trade as the host's Secret Service, where any
+  program of the user can read the stored key, and the reason automatic unlock is opt-in.
+- A worker holds a Unix stream pair (Tokio's signal driver, 2.2), so it can send descriptors to
+  itself with `SCM_RIGHTS` and keep them in flight as long as it lives, or build reference
+  cycles of in-flight sockets for the kernel's Unix garbage collector, the code behind
+  CVE-2021-0920 and CVE-2024-26923. Seccomp cannot look inside a message to refuse this, and
+  Chrome's renderer sandbox accepts the same exposure. What bounds it is the descriptor limit
+  (`DEFAULT_MAX_OPEN_FILES`, 128): the kernel checks the per-user in-flight count against the
+  sender's limit, so all workers together stay below what the user's other programs may send.
+  The limit must therefore stay at 128 or below.
 - Landlock has no right for reading file metadata: a worker can learn whether a path exists,
   its size, times and owner through `stat` (anywhere without namespaces; within an allowed
   folder's parents with them), though never its contents.
@@ -1077,14 +1159,6 @@ nothing in `crates/` depends on the interface toolkit).
   running as the user (10.4); the session header shows whom the token belongs to.
 - A user can allow reduced isolation on a kernel without Landlock; my-cm then says so on every
   session.
-- A worker holds a Unix stream pair (Tokio's signal driver, 2.2), so it can send descriptors to
-  itself with `SCM_RIGHTS` and keep them in flight as long as it lives, or build reference
-  cycles of in-flight sockets for the kernel's Unix garbage collector, the code behind
-  CVE-2021-0920 and CVE-2024-26923. Seccomp cannot look inside a message to refuse this, and
-  Chrome's renderer sandbox accepts the same exposure. What bounds it is the descriptor limit
-  (`DEFAULT_MAX_OPEN_FILES`, 128): the kernel checks the per-user in-flight count against the
-  sender's limit, so all workers together stay below what the user's other programs may send.
-  The limit must therefore stay at 128 or below.
 
 ## 11. Decisions
 
@@ -1111,6 +1185,7 @@ nothing in `crates/` depends on the interface toolkit).
 | 2026-12-22 | One `my-cm-worker` executable for sessions and helpers, found next to `my-cm` or in `libexec`, never through `PATH`; current-thread runtime; exits on channel close | 2.2 |
 | 2026-12-22 | Name resolution in a confined resolver helper, never in the main process | 2.3 |
 | 2026-12-22 | Portal calls from a portal helper; the main process stays non-dumpable | 6 |
+| 2026-12-22 | No secret ever passes through the portal helper; the Secret portal's key reaches the main process through a pipe whose write end is the one descriptor a helper message may carry | 6 |
 | 2026-12-22 | Settings of a shared connection that act on the user's computer need local approval | 10.3 |
 | 2026-12-22 | RDP on `ironrdp-client`; H.264 by VA-API, then Cisco's binary with consent, then RemoteFX | 4.2 |
 | 2026-12-22 | HashiCorp Vault / OpenBao client (`crates/hashivault`): hyper 1's HTTP/1.1 connection API over the broker's socket; rustls with aws-lc-rs (post-quantum key exchange; AWS-LC's licence checked GPL-compatible), the system's CA store or a chosen CA file, no way to accept any certificate, `http://` only to this computer; bounded answers, same-server redirects only | 4.5, 9 |

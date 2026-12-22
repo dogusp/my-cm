@@ -183,7 +183,7 @@ impl FromWorker {
     }
 }
 
-fn encode<T: Serialize>(message: &T) -> Result<Vec<u8>, Error> {
+pub(crate) fn encode<T: Serialize>(message: &T) -> Result<Vec<u8>, Error> {
     let bytes = postcard::to_allocvec(message).map_err(|e| Error::Encode(CodecError(e)))?;
     if bytes.len() > MAX_PACKET_BYTES {
         return Err(Error::PacketSize {
@@ -194,7 +194,7 @@ fn encode<T: Serialize>(message: &T) -> Result<Vec<u8>, Error> {
     Ok(bytes)
 }
 
-fn decode<'de, T: Deserialize<'de>>(bytes: &'de [u8]) -> Result<T, Error> {
+pub(crate) fn decode<'de, T: Deserialize<'de>>(bytes: &'de [u8]) -> Result<T, Error> {
     let (message, rest) =
         postcard::take_from_bytes(bytes).map_err(|e| Error::Decode(CodecError(e)))?;
     if !rest.is_empty() {

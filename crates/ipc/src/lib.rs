@@ -26,6 +26,13 @@
 //! wait. The worker does its handshake and sandbox setup with the blocking [`WorkerEndpoint`],
 //! before it starts a runtime, then turns it into an [`AsyncWorkerEndpoint`]
 //! ([`WorkerEndpoint::into_async`]). The main process uses [`AsyncMainEndpoint`] only.
+//!
+//! # Helpers
+//!
+//! Long-lived helper processes that are not session workers (the portal helper) speak their
+//! own message pair over the same channel, with the same packets, bounds and frozen hello:
+//! [`HelperMessage`], [`AsyncHelperClient`] on the main side, [`HelperEndpoint`] and
+//! [`AsyncHelperEndpoint`] on the helper's. Their messages carry no descriptors.
 
 mod bounded;
 mod channel;
@@ -33,6 +40,7 @@ mod endpoint;
 mod error;
 mod fds;
 mod frames;
+mod helper;
 mod message;
 mod shm;
 
@@ -44,6 +52,7 @@ pub use endpoint::{
 pub use error::{CodecError, Error, FdRejection, FrameError, GeometryError, LengthError};
 pub use fds::ConnectedSocket;
 pub use frames::{FrameTarget, HeldFrame};
+pub use helper::{AsyncHelperClient, AsyncHelperEndpoint, HelperEndpoint, HelperMessage};
 pub use message::{
     BufferId, DamageRect, FatalKind, FatalReport, FromWorker, LandlockStatus, MAX_BUFFERS,
     MAX_DAMAGE_RECTS, MAX_FATAL_DETAIL_BYTES, NamespaceStatus, SandboxReport, SocketId, ToWorker,

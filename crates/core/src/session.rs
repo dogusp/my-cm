@@ -302,7 +302,7 @@ impl SessionManager {
 /// and then the pidfd must still reach the process (signal 0, which a zombie accepts and a
 /// collected process refuses with `ESRCH`): it was not collected before the read, so the number
 /// was still its own. The pidfd's own `Pid:` (`/proc/self/fdinfo`) must name the same number.
-fn kernel_view(pid: u32, pidfd: &OwnedFd) -> std::io::Result<Option<&'static str>> {
+pub(crate) fn kernel_view(pid: u32, pidfd: &OwnedFd) -> std::io::Result<Option<&'static str>> {
     let status = std::fs::read_to_string(format!("/proc/{pid}/status"))?;
     // SAFETY: pidfd_send_signal with signal 0 only checks that the process the pidfd refers to
     // exists and may be signalled; it sends nothing. The pidfd is open for the whole call, and
@@ -455,14 +455,14 @@ impl Session {
 }
 
 /// A started worker, watched through its pidfd on the reactor.
-struct Process {
+pub(crate) struct Process {
     worker: Worker,
     exited: AsyncFd<OwnedFd>,
     killed: bool,
 }
 
 impl Process {
-    fn new(worker: Worker) -> std::io::Result<Self> {
+    pub(crate) fn new(worker: Worker) -> std::io::Result<Self> {
         let pidfd = worker.pidfd().try_clone_to_owned()?;
         // SAFETY: an `OwnedFd` is a valid open descriptor that stays open, and refers to the same
         // file description (the worker's pidfd), until it is dropped; its `as_raw_fd` always
@@ -476,8 +476,13 @@ impl Process {
         })
     }
 
-    fn pid(&self) -> u32 {
+    pub(crate) fn pid(&self) -> u32 {
         self.worker.pid()
+    }
+
+    /// A copy of the worker's pidfd, for [`kernel_view`].
+    pub(crate) fn pidfd(&self) -> std::io::Result<OwnedFd> {
+        self.exited.get_ref().try_clone()
     }
 
     /// Kills the worker, unless it has already ended: a worker that exited by itself (and waits
@@ -508,7 +513,7 @@ impl Process {
 
     /// Ends the worker: waits up to `grace` for it to exit by itself (`None`: not at all), then
     /// kills it and collects it.
-    async fn end(&mut self, grace: Option<Duration>) -> WorkerExit {
+    pub(crate) async fn end(&mut self, grace: Option<Duration>) -> WorkerExit {
         if let Some(grace) = grace
             && let Ok(Ok(exit)) = tokio::time::timeout(grace, self.wait()).await
         {

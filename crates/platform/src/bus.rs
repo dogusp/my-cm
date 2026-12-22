@@ -14,6 +14,55 @@ pub enum BusAddress {
     Address(String),
 }
 
+impl BusAddress {
+    /// The D-Bus address this names, as a text another process can connect to (the portal
+    /// helper gets it this way, with an empty environment): `DBUS_SESSION_BUS_ADDRESS` when it
+    /// is set and not empty, otherwise `unix:path=` and `$XDG_RUNTIME_DIR/bus` (or
+    /// `/run/user/<uid>/bus`), as zbus and libdbus look for the session bus. `None` when the
+    /// variable is not UTF-8.
+    ///
+    /// It reads the environment and never writes it.
+    #[must_use]
+    pub fn resolve(&self) -> Option<String> {
+        match self {
+            Self::Address(address) => Some(address.clone()),
+            Self::Session => match std::env::var("DBUS_SESSION_BUS_ADDRESS") {
+                Ok(address) if !address.is_empty() => Some(address),
+                Ok(_) | Err(std::env::VarError::NotPresent) => {
+                    let runtime_dir = match std::env::var("XDG_RUNTIME_DIR") {
+                        Ok(dir) if !dir.is_empty() => dir,
+                        Ok(_) | Err(std::env::VarError::NotPresent) => {
+                            format!("/run/user/{}", rustix::process::geteuid().as_raw())
+                        }
+                        Err(std::env::VarError::NotUnicode(_)) => return None,
+                    };
+                    Some(format!(
+                        "unix:path={}",
+                        escape_address_value(&format!("{runtime_dir}/bus"))
+                    ))
+                }
+                Err(std::env::VarError::NotUnicode(_)) => None,
+            },
+        }
+    }
+}
+
+/// A value for a D-Bus address: the bytes the specification lets stand as they are
+/// (`[-0-9A-Za-z_/.\*]`), every other byte as `%XX`.
+fn escape_address_value(value: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'/' | b'.' | b'\\' | b'*')
+        {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02x}");
+        }
+    }
+    out
+}
+
 /// The user's session bus, connected.
 ///
 /// Cheap to clone; every clone is the same connection. The connection stays open while any
@@ -149,5 +198,44 @@ impl SessionBus {
 impl From<zbus::Connection> for SessionBus {
     fn from(connection: zbus::Connection) -> Self {
         Self { connection }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_given_address_is_passed_on_as_it_is() {
+        let address = "unix:path=/run/user/1000/bus,guid=0123";
+        assert_eq!(
+            BusAddress::Address(address.to_owned()).resolve().as_deref(),
+            Some(address)
+        );
+    }
+
+    #[test]
+    fn address_values_escape_what_the_specification_does_not_allow()
+    -> Result<(), Box<dyn std::error::Error>> {
+        assert_eq!(
+            escape_address_value("/run/user/1000/bus"),
+            "/run/user/1000/bus"
+        );
+        assert_eq!(
+            escape_address_value("/tmp/a b,c=d;e"),
+            "/tmp/a%20b%2cc%3dd%3be"
+        );
+        assert_eq!(escape_address_value("/tmp/é"), "/tmp/%c3%a9");
+        // What it writes parses back to the same path.
+        let address = format!("unix:path={}", escape_address_value("/tmp/a b,c=d;e"));
+        let parsed: zbus::Address = address.parse()?;
+        let zbus::address::transport::Transport::Unix(unix) = parsed.transport() else {
+            return Err("not a Unix address".into());
+        };
+        let zbus::address::transport::UnixSocket::File(path) = unix.path() else {
+            return Err("not a socket file".into());
+        };
+        assert_eq!(path, std::path::Path::new("/tmp/a b,c=d;e"));
+        Ok(())
     }
 }

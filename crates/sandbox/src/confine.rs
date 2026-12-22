@@ -20,7 +20,8 @@ use crate::{MIN_LANDLOCK_ABI, hygiene, namespaces, resolver, ruleset, syscalls};
 /// namespaces must also run [`run_map_writer`](crate::run_map_writer) when its first argument is
 /// [`MAP_WRITER_ROLE`](crate::MAP_WRITER_ROLE), before anything else. The order:
 ///
-/// 1. no core dumps and not dumpable (`PR_SET_DUMPABLE` 0, `RLIMIT_CORE` 0), first of all: from
+/// 1. no core dumps and not dumpable (`PR_SET_DUMPABLE` 0, `RLIMIT_CORE` 0; a policy that
+///    [stays dumpable](Policy::stay_dumpable) only the core limit), first of all: from
 ///    then on no other process of the user can attach to the worker or open its memory;
 /// 2. check the policy (a name resolver never accepts reduced isolation);
 /// 3. for a [name-resolution policy](Policy::for_name_resolution) only: load the NSS modules of
@@ -50,8 +51,13 @@ use crate::{MIN_LANDLOCK_ABI, hygiene, namespaces, resolver, ruleset, syscalls};
 /// On error the process is not confined as asked and must exit without reading anything.
 pub fn confine(policy: &Policy<'_>) -> Result<SandboxReport, Error> {
     // Not dumpable before anything else: from here on no process of the user can attach or open
-    // the worker's memory, and one that already had is found below.
-    hygiene::no_dumps()?;
+    // the worker's memory, and one that already had is found below. A policy that must stay
+    // dumpable (the portal helper, which holds no secret) only turns core dumps off.
+    if policy.dumpable {
+        hygiene::no_core_dumps()?;
+    } else {
+        hygiene::no_dumps()?;
+    }
     check_policy(policy)?;
     // Before the thread check, which then also covers a module's constructor starting a thread.
     let modules = policy.name_resolution.then(resolver::preload_hosts_modules);
@@ -176,6 +182,11 @@ pub fn confine(policy: &Policy<'_>) -> Result<SandboxReport, Error> {
 fn check_policy(policy: &Policy<'_>) -> Result<(), Error> {
     if policy.name_resolution && policy.reduced == ReducedIsolation::Allow {
         return Err(Error::ReducedNameResolution);
+    }
+    // A dumpable process in namespaces of its own: its map writer and its new user namespace
+    // are built on the worker being non-dumpable (module `namespaces`).
+    if policy.dumpable && (policy.namespaces || policy.name_resolution) {
+        return Err(Error::DumpableWithNamespaces);
     }
     Ok(())
 }

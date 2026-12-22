@@ -14,7 +14,8 @@
 //!   ([`namespace_step`]).
 //!
 //! The worker itself is the `my-cm-worker` binary of this package: a session worker, or the
-//! broker's resolver helper ([`Role::Resolver`]), so a package ships one helper program, not two.
+//! broker's resolver helper ([`Role::Resolver`]) or the portal helper ([`Role::Portal`]), so a
+//! package ships one helper program, not three.
 //!
 //! # Tests
 //!
@@ -101,6 +102,8 @@ pub mod namespace_step {
 const SESSION: &str = "session";
 /// The command-line word for [`Role::Resolver`].
 const RESOLVER: &str = "resolver";
+/// The command-line word for [`Role::Portal`].
+const PORTAL: &str = "portal";
 /// The command-line flag that accepts reduced isolation.
 const ALLOW_REDUCED: &str = "--allow-reduced-isolation";
 
@@ -115,6 +118,12 @@ pub enum Role {
     /// lookup outside the main process, answered in its own wire format on [`CHANNEL_FD`]. It
     /// takes no flags.
     Resolver,
+    /// The portal helper (`my_cm_platform::portal::run_portal_helper`, ARCHITECTURE 6): the
+    /// long-lived process that makes my-cm's portal calls, because the portal refuses a caller
+    /// that is not dumpable and the main process is not. It stays dumpable (with no core dumps)
+    /// and holds no secret; it gets the session bus address on its channel, not on the command
+    /// line. It takes no flags.
+    Portal,
 }
 
 impl Role {
@@ -124,6 +133,8 @@ impl Role {
             Some(Self::Session)
         } else if arg == RESOLVER {
             Some(Self::Resolver)
+        } else if arg == PORTAL {
+            Some(Self::Portal)
         } else {
             None
         }
@@ -134,17 +145,19 @@ impl Role {
         match self {
             Self::Session => SESSION,
             Self::Resolver => RESOLVER,
+            Self::Portal => PORTAL,
         }
     }
 }
 
-/// A worker's command line, after `argv[0]`: `session [--allow-reduced-isolation]` or `resolver`.
+/// A worker's command line, after `argv[0]`: `session [--allow-reduced-isolation]`, `resolver`
+/// or `portal`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Invocation {
     /// What the worker does.
     pub role: Role,
     /// Whether the worker may run with a wall missing: only when the user allowed reduced
-    /// isolation (ARCHITECTURE 2.2). Always false for the resolver.
+    /// isolation (ARCHITECTURE 2.2). Always false for the resolver and the portal helper.
     pub allow_reduced_isolation: bool,
 }
 
@@ -177,6 +190,14 @@ impl Invocation {
     pub fn resolver() -> Self {
         Self {
             role: Role::Resolver,
+            allow_reduced_isolation: false,
+        }
+    }
+
+    /// The portal helper.
+    pub fn portal() -> Self {
+        Self {
+            role: Role::Portal,
             allow_reduced_isolation: false,
         }
     }
@@ -231,6 +252,7 @@ mod tests {
                 ..Invocation::session()
             },
             Invocation::resolver(),
+            Invocation::portal(),
         ];
         for invocation in all {
             assert_eq!(Invocation::parse(invocation.to_args()), Ok(invocation));
@@ -241,6 +263,7 @@ mod tests {
     fn the_command_lines_are_stable() {
         assert_eq!(Invocation::session().to_args(), vec!["session"]);
         assert_eq!(Invocation::resolver().to_args(), vec!["resolver"]);
+        assert_eq!(Invocation::portal().to_args(), vec!["portal"]);
         let reduced = Invocation {
             allow_reduced_isolation: true,
             ..Invocation::session()
@@ -273,6 +296,8 @@ mod tests {
             &["session", "extra"],
             &["resolver", "--allow-reduced-isolation"],
             &["resolver", "session"],
+            &["portal", "--allow-reduced-isolation"],
+            &["portal", "unix:path=/run/user/1000/bus"],
         ] {
             assert_eq!(
                 Invocation::parse(args.iter().copied()),
@@ -288,6 +313,7 @@ mod tests {
                 prop_oneof![
                     Just("session".to_owned()),
                     Just("resolver".to_owned()),
+                    Just("portal".to_owned()),
                     Just("--allow-reduced-isolation".to_owned()),
                     ".{0,12}",
                 ],

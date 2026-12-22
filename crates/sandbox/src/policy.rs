@@ -113,6 +113,7 @@ pub struct Policy<'fd> {
     pub(crate) landlock: bool,
     pub(crate) name_resolution: bool,
     pub(crate) report_denied_calls: bool,
+    pub(crate) dumpable: bool,
 }
 
 impl Default for Policy<'_> {
@@ -127,6 +128,7 @@ impl Default for Policy<'_> {
             landlock: true,
             name_resolution: false,
             report_denied_calls: false,
+            dumpable: false,
         }
     }
 }
@@ -185,6 +187,27 @@ impl<'fd> Policy<'fd> {
     #[must_use]
     pub fn without_namespaces(mut self) -> Self {
         self.namespaces = false;
+        self
+    }
+
+    /// Leaves the process dumpable (`PR_SET_DUMPABLE` stays as it is; core dumps are still off,
+    /// `RLIMIT_CORE` 0). For my-cm's portal helper only: `xdg-desktop-portal` tells host,
+    /// Flatpak and Snap programs apart by opening the caller's `/proc/<pid>/root`, which the
+    /// kernel refuses for a process that is not dumpable, so every portal call of one fails.
+    ///
+    /// **What this gives away**: the user's processes that Yama lets trace this one (its
+    /// ancestors with `ptrace_scope` 1, the kernel's default when Yama is built in; every process
+    /// of the user with `ptrace_scope` 0, which some distributions ship) can attach to it and
+    /// read its memory, and its `/proc/<pid>` files belong to the user. Only a process that holds
+    /// no secret may use it.
+    /// The seccomp filter still refuses `ptrace` and `PR_SET_DUMPABLE` to the process itself.
+    ///
+    /// Only with [`without_namespaces`](Self::without_namespaces), and never for a name
+    /// resolver ([`confine`](crate::confine) refuses with
+    /// [`Error::DumpableWithNamespaces`](crate::Error::DumpableWithNamespaces)).
+    #[must_use]
+    pub fn stay_dumpable(mut self) -> Self {
+        self.dumpable = true;
         self
     }
 

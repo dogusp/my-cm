@@ -31,10 +31,16 @@ pub(crate) trait Hooks {
     fn on_ping(&self) {}
 }
 
-/// Makes the process non-dumpable with no core dumps: the first thing a worker does, in both
-/// roles, before it holds anything (`confine` repeats it and also refuses a traced process).
+/// Makes the process non-dumpable with no core dumps: the first thing a worker does, in every
+/// role but the portal helper's, before it holds anything (`confine` repeats it and also
+/// refuses a traced process).
 fn no_dumps() -> rustix::io::Result<()> {
     rustix::process::set_dumpable_behavior(DumpableBehavior::NotDumpable)?;
+    no_core_dumps()
+}
+
+/// No core dumps (a hard `RLIMIT_CORE` of 0), for the portal helper, which stays dumpable.
+fn no_core_dumps() -> rustix::io::Result<()> {
     rustix::process::setrlimit(
         Resource::Core,
         Rlimit {
@@ -54,14 +60,25 @@ pub(crate) fn run(hooks: &impl Hooks) -> ExitCode {
     {
         return ExitCode::from(my_cm_sandbox::run_map_writer());
     }
-    if no_dumps().is_err() {
+    // The role is read before anything is held: it decides whether the process may stay
+    // dumpable. Reading the command line holds nothing; a command line that is not the
+    // contract's ends the worker before it touches its channel or speaks on it.
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let invocation = Invocation::parse(args);
+    // The portal helper must stay dumpable for the portal to accept its calls (it holds no
+    // secret, `my_cm_platform::portal`); it only gets no core dumps. Every other role is made
+    // non-dumpable.
+    let hygiene = match &invocation {
+        Ok(Invocation {
+            role: Role::Portal, ..
+        }) => no_core_dumps(),
+        _ => no_dumps(),
+    };
+    if hygiene.is_err() {
         return ExitCode::from(exit_code::FATAL);
     }
     panic::install();
-    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    // The role decides how the descriptor is used, so it is read first; a command line that is
-    // not the contract's ends the worker before it touches its channel or speaks on it.
-    let Ok(invocation) = Invocation::parse(args) else {
+    let Ok(invocation) = invocation else {
         return ExitCode::from(exit_code::USAGE);
     };
     let Ok(channel) = channel::take() else {
@@ -72,6 +89,9 @@ pub(crate) fn run(hooks: &impl Hooks) -> ExitCode {
         // The broker's resolver helper: its own hardening, request and answer
         // (`my_cm_broker::helper`), on the same descriptor.
         Role::Resolver => my_cm_broker::run_resolver_helper(channel.into_fd()),
+        // The portal helper: its own handshake, confinement and protocol
+        // (`my_cm_platform::portal`), on the same descriptor.
+        Role::Portal => my_cm_platform::portal::run_portal_helper(channel.into_fd()),
         Role::Session => ExitCode::from(session_worker(hooks, invocation, channel)),
     }
 }

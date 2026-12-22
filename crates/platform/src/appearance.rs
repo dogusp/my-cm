@@ -23,7 +23,9 @@ use crate::bus::{DbusFailure, SessionBus};
 use crate::wire::{WireSetting, WireUint};
 
 /// The desktop's colour-scheme preference.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+)]
 pub enum ColorScheme {
     /// The desktop has no preference (or did not say): my-cm uses [`Theme::DEFAULT`].
     #[default]
@@ -35,7 +37,9 @@ pub enum ColorScheme {
 }
 
 /// The desktop's contrast preference.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+)]
 pub enum Contrast {
     /// Normal contrast (no preference).
     #[default]

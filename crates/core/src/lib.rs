@@ -18,6 +18,11 @@
 //!   and classified ([`WorkerExit`]: ended, failed, stopped by its sandbox, crashed, killed), all
 //!   reported as typed [`SessionEvent`]s.
 //!
+//! - [`PortalHelper`] keeps the portal helper running (ARCHITECTURE 6): the `portal` role of the
+//!   same executable, which makes the portal calls the main process cannot make itself (the
+//!   portal refuses a caller that is not dumpable), started again with a growing pause when it
+//!   ends, given up only when there is no session bus.
+//!
 //! Everything a worker sends is treated as hostile: the IPC endpoint checks each message, and a
 //! worker that breaks the protocol is killed at once.
 
@@ -25,12 +30,14 @@ mod error;
 mod exit;
 mod isolation;
 mod locate;
+mod portal;
 mod session;
 
 pub use error::{ConfigError, LocateError, StartError};
 pub use exit::WorkerExit;
 pub use isolation::{Isolation, IsolationGap, IsolationLevel};
 pub use locate::{locate_worker, worker_candidates};
+pub use portal::{PortalHelper, PortalHelperConfig, PortalHelperError, PortalHelperEvent};
 pub use session::{
     EndCause, Session, SessionConfig, SessionEnded, SessionEvent, SessionId, SessionManager,
     Timeouts,

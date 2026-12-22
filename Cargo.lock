@@ -1169,6 +1169,7 @@ dependencies = [
  "my-cm-broker",
  "my-cm-ipc",
  "my-cm-model",
+ "my-cm-platform",
  "my-cm-sandbox",
  "my-cm-worker",
  "tempfile",
@@ -1221,6 +1222,11 @@ version = "0.1.0"
 dependencies = [
  "ashpd",
  "futures-util",
+ "my-cm-ipc",
+ "my-cm-model",
+ "my-cm-sandbox",
+ "proptest",
+ "rustix",
  "serde",
  "tempfile",
  "thiserror 2.0.21",
@@ -1326,6 +1332,7 @@ dependencies = [
  "my-cm-broker",
  "my-cm-core",
  "my-cm-ipc",
+ "my-cm-platform",
  "my-cm-sandbox",
  "my-cm-worker",
  "proptest",
@@ -1333,6 +1340,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "zbus",
 ]
 
 [[package]]
