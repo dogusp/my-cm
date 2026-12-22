@@ -42,10 +42,34 @@ fn main() -> ExitCode {
             }
         };
     }
+    if let Err(e) = keep_outside_descriptors_to_ourselves() {
+        eprintln!("handover: {e}");
+        return ExitCode::FAILURE;
+    }
     common::main(
         "handover",
         &[("a_brokered_socket_reaches_a_worker_process", main_side)],
     )
+}
+
+/// Marks every descriptor this test process inherited from whoever started it (a CI runner can
+/// leave a pipe open, as GitHub's did with fd 142) close-on-exec, so the child's check measures
+/// what this test and the broker hand on, not the runner's leaks.
+fn keep_outside_descriptors_to_ourselves() -> TestResult {
+    let numbers: Vec<RawFd> = std::fs::read_dir("/proc/self/fd")?
+        .filter_map(Result::ok)
+        .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+        .filter(|number| *number > 2)
+        .collect();
+    for number in numbers {
+        // SAFETY: only the flags of a descriptor open in this process are changed; one that
+        // was the directory listing above is already closed, and then fcntl fails with EBADF.
+        let fd = unsafe { std::os::fd::BorrowedFd::borrow_raw(number) };
+        if let Ok(flags) = rustix::io::fcntl_getfd(fd) {
+            rustix::io::fcntl_setfd(fd, flags | rustix::io::FdFlags::CLOEXEC)?;
+        }
+    }
+    Ok(())
 }
 
 /// A started worker, killed and reaped if the test ends early.
