@@ -9,6 +9,10 @@
     clippy::panic,
     reason = "test helpers stop at the line that failed, as tests do"
 )]
+#![allow(
+    clippy::print_stderr,
+    reason = "says on stderr which cases this OpenSSH cannot compare"
+)]
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -33,6 +37,29 @@ fn ssh_keygen(dir: &Path, args: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8(output.stdout).unwrap()
+}
+
+/// Whether the installed OpenSSH knows ML-DSA keys (OpenSSH 10.1 and later; Ubuntu 26.04's
+/// does not). Where it does not, the ML-DSA cases cannot be compared with it and are left out
+/// with a note; `MY_CM_REQUIRE_ML_DSA=1` (set in CI's Fedora job) turns that into a failure, so
+/// they are never left out where they are meant to run.
+fn openssh_has_ml_dsa() -> bool {
+    let output = Command::new("ssh")
+        .arg("-Q")
+        .arg("key")
+        .output()
+        .expect("ssh must be installed for these tests");
+    let has = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .any(|name| name == "ssh-mldsa44-ed25519");
+    if !has {
+        assert!(
+            std::env::var_os("MY_CM_REQUIRE_ML_DSA").is_none(),
+            "MY_CM_REQUIRE_ML_DSA is set but this OpenSSH has no ML-DSA keys"
+        );
+        eprintln!("note: this OpenSSH has no ML-DSA keys; its ML-DSA cases are not compared");
+    }
+    has
 }
 
 /// Generates a key pair `<name>` and `<name>.pub` in `dir`.
@@ -75,7 +102,11 @@ fn fingerprints_and_sizes_match_ssh_keygen_l() {
         ("rsa_odd", &["-t", "rsa", "-b", "2049"]),
         ("mldsa", &["-t", "mldsa44-ed25519"]),
     ];
+    let ml_dsa = openssh_has_ml_dsa();
     for (name, kind) in kinds {
+        if *name == "mldsa" && !ml_dsa {
+            continue;
+        }
         generate(dir.path(), name, kind);
         let file = format!("{name}.pub");
         let expected = ssh_keygen(dir.path(), &["-l", "-f", &file]);
@@ -413,6 +444,9 @@ fn rsa_and_ml_dsa_certificate_authorities() {
         (&["-t", "ecdsa", "-b", "384"][..], "", "ecdsa-sha2-nistp384"),
         (&["-t", "mldsa44-ed25519"][..], "", "ssh-mldsa44-ed25519"),
     ] {
+        if expected == "ssh-mldsa44-ed25519" && !openssh_has_ml_dsa() {
+            continue;
+        }
         let setup = CertSetup::new(ca);
         let mut args = vec!["-h", "-n", "web.example.org"];
         if !signature.is_empty() {

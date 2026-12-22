@@ -52,6 +52,8 @@ jobs:
     env:
       CARGO_HOME: /opt/cargo
       RUSTUP_HOME: /opt/rustup
+      # Fedora's OpenSSH knows ML-DSA keys: their interop cases must run here, never be left out.
+      MY_CM_REQUIRE_ML_DSA: "1"
     defaults:
       run:
         # Everything after the setup runs as `builder`, an unprivileged user: the sandbox, file
