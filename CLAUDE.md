@@ -57,12 +57,24 @@ skeleton.
 - **End to end, industry standard.** A milestone is built through every layer (core, interface,
   tests, docs, CI) to production quality, not as a prototype: typed errors, no panics in library
   code, documented public APIs, accessible and keyboard-operable interface, light and dark.
-- **Tests run for what changed** (the owner, 2026-12-22: rerunning everything on every step made
-  the work too slow). Before every commit: `cargo fmt --all --check`, clippy with `-D warnings`
-  and the tests of the changed crates and of the crates that depend on them (`-p <crate>`); the
-  live tests of a protocol only when that protocol's code changed. The whole workspace and all
-  live tests run in CI, and locally when a milestone closes. The `testing` skill has the details.
-  Report real results only, and say which tests ran.
+- **Test what changed, once** (the owner's rule, 2026-12-22, as in my-mail and my-drive: running
+  everything again on every step made the work too slow). Every agent brief says so:
+  - while writing: only the tests of the crates, controls or views being changed
+    (`cargo test -p <crate>`, a filter, one QML file), once; never the whole workspace, never the
+    same green tests again "to be sure", no long fuzz runs or benchmarks for a change that does
+    not touch them; a protocol's live tests only when that protocol's code changed;
+  - before a commit: `cargo fmt --all --check`, clippy with `-D warnings` and the tests of the
+    changed crates and their dependents, once, by whoever commits;
+  - review: one full review when a part is finished, then one look at the fixes only, no further
+    rounds; credential, security, data-loss and crash findings are fixed at once, small ones are
+    listed in ROADMAP and closed together before the first release;
+  - at the end of a milestone, once: the whole workspace, every live test, the long runs
+    (10,000 property cases, long fuzzing) and the GNOME, KDE and X11 runs. CI runs the whole suite
+    on every push and is the safety net; a red CI is fixed first. A test that fails now and then
+    is repeated only to find out why.
+
+  This never drops a test: every change still comes with its own. Report real results only, and
+  say which tests ran.
 - **Work as a team of agents.** Plan the milestone, then hand independent parts to the agents in
   `.claude/agents/` in parallel: `rust-core`, `protocol-engineer`, `vault`, `platform-integration`
   for the core, `qml-ui` for the interface after `ux-designer` has decided how it works,
