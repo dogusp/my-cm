@@ -6,9 +6,9 @@ keeps their credentials safe. The kind of tool Remote Desktop Manager, Royal TS 
 Windows, native on Linux and the same on every distribution and desktop. It stands on its own: no
 code is shared with the owner's other projects.
 
-Read `docs/ARCHITECTURE.md` and `docs/ROADMAP.md` before any work: they are the plan. **They do not
-exist yet** (2026-12-16): the direction is approved ("Design decisions" below) and M0 writes
-them. Until they are written, no product code goes in.
+Read `docs/ARCHITECTURE.md`, `docs/ROADMAP.md` and `docs/DESIGN.md` before any work: they are the
+plan. M0 is filling in the parts of ARCHITECTURE marked "pending" with measurements
+(`research/m0/`, started 2026-12-22); no product code goes in until M0 is done.
 
 ## Hard rules
 

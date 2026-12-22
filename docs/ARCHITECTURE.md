@@ -1,0 +1,373 @@
+# my-cm architecture
+
+How my-cm is built and why. This is the plan every change follows; a change that needs a
+different plan changes this document first. Decisions carry their date; the measurements behind
+them are in `research/m0/`, each with a `RESULTS.md` that says how to reproduce it.
+
+## 1. What my-cm is
+
+One window that keeps remote connections (SSH, RDP, VNC) in folders, opens them in tabs, and keeps
+their credentials safe; native on Linux, the same on every distribution and desktop. The look and
+behaviour are in `docs/DESIGN.md`; the order of work is in `docs/ROADMAP.md`.
+
+Three properties shape everything below, in this order:
+
+1. **No credential leaks**, whatever a server, a shared folder or an imported file does.
+2. **A hostile server cannot reach beyond its own session**: not the vault, not the user's files,
+   not other sessions.
+3. **It feels native and immediate**: keys go to the remote side, screens are smooth, nothing
+   blocks the window.
+
+## 2. Processes
+
+```
+                         ┌─────────────────────────────── main process: my-cm ────────────────────────────────┐
+ Secret Service ◄─D-Bus─►│  interface (draws, reports input)                                                   │
+ portals        ◄─D-Bus─►│  core: sources · vault · credential resolution · known hosts · settings · sessions  │
+ ssh-agent      ◄─unix──►│  broker: opens sockets, files and folders for workers; signs for SSH auth           │
+                         └──────┬──────────────────────┬───────────────────────────┬────────────────────────────┘
+                     socketpair │ + fds          socketpair │ + fds               socketpair │ + fds
+                         ┌──────▼──────┐        ┌──────▼──────┐              ┌───────▼────────┐
+  remote server ◄─TCP───►│ session     │  ...   │ session     │              │ helper:        │◄─HTTPS─► HashiCorp Vault
+  (fd from broker)       │ worker      │        │ worker      │              │ vault-client / │          / OpenBao
+                         │ (one per    │        │             │              │ import         │
+                         │  session)   │        │             │              │                │
+                         └─────────────┘        └─────────────┘              └────────────────┘
+                       confined: Landlock + seccomp + no_new_privs (+ namespaces where available)
+```
+
+### 2.1 The main process
+
+Holds the interface and the core. It owns everything worth stealing (the unlocked vault, the
+HashiCorp Vault token, the known-hosts store, the user's files) and therefore **parses nothing a
+server wrote**: no protocol, no terminal output, no image codec, no HTTP response from a remote
+system. What it does parse:
+
+- the user's own settings and local state;
+- **source files**, which may come from a shared folder others can write: parsed with bounds by a
+  memory-safe parser (`toml`), size-limited, fuzzed, and shown as plain text (DESIGN principle 7);
+- **messages from workers**, which are treated as hostile (a worker may be compromised by its
+  server): a bounded, versioned decoder, fuzzed (section 4).
+
+It disables core dumps and ptrace attachment (`PR_SET_DUMPABLE` 0) while the vault is unlocked, and
+keeps secrets in zeroising types (`zeroize`, `secrecy`).
+
+### 2.2 Session workers
+
+One process per session (`my-cm-worker`, a separate executable started with `posix_spawn`/`exec`, so
+it gets a fresh address space and ASLR layout, never a `fork` of the main process). A worker runs
+the protocol (SSH with its terminal, SFTP and tunnels; RDP; VNC), decodes everything the server
+sends and produces only: terminal grids and damage, framebuffer damage in shared memory, file
+transfer progress, and typed events.
+
+It is confined **before it reads a single byte from the network**:
+
+- `no_new_privs`, all capabilities dropped, `PR_SET_DUMPABLE` 0, core dumps off, every fd closed
+  except the ones it was given (`close_range`);
+- **Landlock** (ABI ≥ 4 required, newer used when present): no file system access at all, except
+  a folder the user explicitly shared with the session (RDP drive redirection, an SFTP download
+  target), handed over as a directory fd and allowed by path; no TCP bind or connect; abstract
+  Unix sockets and signals scoped (ABI 6);
+- **seccomp-bpf** allow-list (built with `seccompiler`): no `socket`, `connect`, `bind`, `open`
+  of new paths outside Landlock's rules, `ptrace`, `process_vm_*`, `execve`, `mount`, `bpf`,
+  `userfaultfd`, `io_uring`, keyring calls; violations kill the process (`SECCOMP_RET_KILL_PROCESS`)
+  and the main process reports "the session was stopped by its sandbox";
+- where unprivileged user namespaces are available (not inside Flatpak): new user, mount, PID, IPC
+  and network namespaces with no interfaces, as a second wall.
+
+A worker **opens no connections of its own**. The broker in the main process resolves the name,
+connects (directly, through an HTTP/SOCKS proxy, or to the RD Gateway) and hands the connected
+socket over (`SCM_RIGHTS`). Jump hosts run inside the same worker over the first SSH connection.
+Listening sockets for local tunnels are opened by the broker and passed in; connections a remote
+tunnel needs to make on this computer are opened by the broker on request, only to the targets
+the user configured for that connection.
+
+If the kernel offers neither Landlock nor user namespaces, sessions do not start and Settings →
+Security says why; the user can allow reduced isolation (seccomp alone) explicitly, and every
+session window then says so in its header.
+
+### 2.3 Helpers
+
+Short-lived confined processes with the same sandbox, for the other untrusted parsing:
+
+- **import**: reads `~/.ssh/config`, `.rdp` files, Remmina, mRemoteNG and Remote Desktop Manager
+  exports, CSV (file fds from the file chooser portal), returns validated connection records;
+  secrets found in them go straight to the vault through the main process;
+- **vault-client**: talks to HashiCorp Vault / OpenBao over HTTPS (socket from the broker, TLS
+  in the helper), parses its JSON. It receives the Vault token for one request through a one-shot
+  fd and returns the one secret or certificate asked for; it keeps nothing between requests.
+
+### 2.4 Inter-process messages
+
+- A `socketpair(AF_UNIX, SOCK_SEQPACKET)` per worker; one message per packet, at most 64 KiB, so a
+  message boundary can never be lost or forged. Bulk data never goes through messages.
+- Encoding: `serde` + `postcard`, one `enum` per direction, with a protocol version checked in the
+  first message. Every variable-length field has a stated maximum, enforced while decoding.
+  Decoders are fuzzed (`cargo fuzz`) in both directions.
+- File descriptors (sockets, shared-memory buffers, credentials, folders) travel with
+  `SCM_RIGHTS` and are checked on arrival (type, flags, seals, size).
+- **Framebuffers**: a `memfd` created by the worker, sized for the remote screen, sealed against
+  shrinking and growing (`F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL`) before it is sent, so the
+  main process can map it without the risk of `SIGBUS`. Two buffers per session; the worker
+  writes into the one the main process released and sends its damage rectangles; the main process
+  uploads only those rectangles to the GPU, then releases it. A resize sends new buffers.
+- **Terminal grids**: the worker sends changed rows (cells with text, attributes and colours) in
+  batches at the display's refresh rate at most; scrollback stays in the worker and is asked for
+  by range.
+- Back-pressure: a worker that produces faster than the window draws drops intermediate frames,
+  never queues them without bound.
+
+### 2.5 Credentials in use
+
+- **Passwords** (SSH, RDP, VNC, keyboard-interactive answers) go to the worker that needs them
+  through a one-shot sealed `memfd`, at the moment of use; the worker reads, uses and zeroises.
+- **SSH private keys never leave the main process.** The worker asks the main process to sign the
+  authentication challenge, as with an ssh-agent; the main process signs only for the session
+  that is authenticating, only with the key that connection names, and only during
+  authentication. Keys in the user's `ssh-agent` are used the same way, the main process relaying
+  the request.
+- **Agent forwarding** (off by default, per connection) is relayed by the main process, which can
+  ask for confirmation of each use.
+- **HashiCorp Vault certificates**: the vault-client helper asks Vault's SSH engine to sign the
+  connection's public key; the certificate (public) goes to the worker, the signing still happens
+  in the main process.
+- **Host keys and certificates**: the worker sends what the server offered; the main process
+  decides against its known-hosts store and the pinned certificates, asks the user when needed
+  (DESIGN, host key screens) and answers. The worker cannot skip the check: authentication is
+  not offered to it before the answer.
+
+## 3. Data
+
+All paths follow the XDG base directories.
+
+| What | Where | Format |
+| --- | --- | --- |
+| Default source | `$XDG_DATA_HOME/my-cm/connections/` | folders and TOML files (3.1) |
+| Other sources | any folder the user adds, local or mounted (NFS, SMB, synced) | same |
+| The vault | `$XDG_DATA_HOME/my-cm/vault.mycm` and `vault.mycm.bak` | 3.2 |
+| Known hosts | `$XDG_DATA_HOME/my-cm/known_hosts` | OpenSSH format; `~/.ssh/known_hosts` read, never written |
+| Pinned certificates | `$XDG_DATA_HOME/my-cm/pins.toml` | per connection id: SHA-256 of the certificate |
+| Settings | `$XDG_CONFIG_HOME/my-cm/settings.toml` | TOML, versioned |
+| Local state | `$XDG_STATE_HOME/my-cm/state.sqlite` | SQLite: recent connections, window and tree state, per-user overrides |
+| Logs | `$XDG_STATE_HOME/my-cm/logs/` | rotating, redacted (section 7) |
+
+### 3.1 Sources
+
+A source is a folder. Every connection is one file `<name>.toml`; every folder is a directory with
+an optional `folder.toml` (description, defaults inherited by its connections). Each file carries
+`format = 1`, a stable `id` (UUID v7, so a rename or move keeps history and local state), and only
+non-secret fields: a credential is named (`credential = "team-deploy"`), never stored.
+
+- **Writes are atomic**: a temporary file in the same directory, `fsync`, `rename`, `fsync` of the
+  directory. File names are derived from the connection name, restricted to a safe character set.
+- **Changes by others** are noticed with inotify where the file system delivers events and by
+  polling (every 10 s, and when the window gains focus) where it does not (NFS, SMB). Each file's
+  content hash is remembered; a file that changed while the user edits the same connection opens
+  the conflict screen (DESIGN, `conflict.png`); nothing is overwritten silently.
+- **Unreachable sources** keep their last read connections, marked offline and read-only, until
+  they come back.
+- **Limits**: files over 64 KiB, nesting deeper than 32 folders and sources over 100,000 items are
+  refused with a message; unknown keys are kept on rewrite (forward compatibility) and shown in
+  Advanced.
+
+### 3.2 The vault (decided 2026-12-22, measured in `research/m0/vault-kdf/`)
+
+One encrypted file per user, never in a source. Its specification goes to `docs/VAULT-FORMAT.md`
+with test vectors in M2; the decisions:
+
+- **Key hierarchy**: a random 256-bit vault key encrypts the contents. It is stored wrapped by one
+  or more key-encryption keys: one derived from the master password with **Argon2id**, one random
+  key kept in the Secret Service for "unlock automatically when I log in", later one from a FIDO2
+  authenticator (`hmac-secret`). Changing the password rewraps the vault key only.
+- **Argon2id** (RFC 9106), version 0x13, 4 lanes, 16-byte random salt, 32-byte output. Default
+  cost **256 MiB, 3 passes**; never below RFC 9106's second recommendation (64 MiB, 3 passes),
+  which is used only when the machine cannot spare the memory. The parameters are stored in the
+  header, so they can be raised later without breaking old vaults.
+- **XChaCha20-Poly1305** (192-bit random nonce per write, safe to choose at random) for the
+  contents and for each wrapped key, with the whole header as associated data, so any change to
+  the header or the contents is detected and the file is refused, never half-read.
+- **Contents**: CBOR (RFC 8949, deterministic encoding), versioned, with each credential's kind
+  (password, SSH key with passphrase, certificate, API token), its name, notes and timestamps.
+- **Writes**: whole file, atomic (temporary file, `fsync`, `rename`), previous version kept as
+  `.bak`. Vaults are small (thousands of entries at most); whole-file encryption keeps the format
+  simple to specify and to audit.
+- **Crates**: RustCrypto `argon2`, `chacha20poly1305`, `zeroize`, `secrecy`; `ciborium` for CBOR.
+- **Lock**: by hand, after an idle time (15 minutes by default), and when the screen locks
+  (`org.freedesktop.ScreenSaver`/logind `Lock` signal); locking drops the vault key and every
+  decrypted secret; open sessions continue.
+
+## 4. Protocols
+
+### 4.1 SSH: `russh`
+
+> **Pending M0 measurement** (`research/m0/protocols/`): supported algorithms, certificates, FIDO
+> keys, agent, channels, and the gaps we write. Filled in from RESULTS.md.
+
+Decided already: OpenSSH compatibility is the acceptance test; `ssh_config` is read fully
+(`Include`, `Match`, `Host` patterns, `ProxyJump`, `CertificateFile`, `IdentityFile`,
+`IdentitiesOnly`, `HostKeyAlias`…) by our own parser, matched against OpenSSH's behaviour in
+tests; `known_hosts` read in OpenSSH format including hashed entries and `@cert-authority` /
+`@revoked`; terminal, SFTP and tunnels share one connection.
+
+### 4.2 RDP: IronRDP
+
+> **Pending M0 measurement** (`research/m0/protocols/`).
+
+### 4.3 VNC: our own RFB client
+
+RFC 6143 with the encodings Raw, CopyRect, Tight, ZRLE, the pseudo-encodings for cursor and
+desktop size, and the security types VeNCrypt (TLS with certificate checks, X.509 and plain over
+TLS) and RA2. Plain VNC without TLS is marked in the session header as unencrypted (protocols
+skill). Written in M6 by us: the protocol is small, and no maintained Rust client covers it.
+
+### 4.4 Terminal core
+
+> **Pending M0 measurement** (`research/m0/terminal/`).
+
+## 5. Interface
+
+> **Pending M0 measurement** (`research/m0/toolkit/`): Qt Quick through cxx-qt, or Slint, by the
+> five tests of `research/m0/toolkit/SPEC.md`.
+
+Decided whatever the toolkit: all logic and state in Rust (`crates/`); the interface only draws
+and reports input. Core events reach the interface thread through a queue; interface actions
+become commands sent to the core and never block. Session surfaces upload damage rectangles from
+the shared buffers straight to GPU textures. Our own controls draw everything (DESIGN tokens);
+fonts are bundled; client-side decorations on every desktop.
+
+## 6. Desktop integration
+
+Through freedesktop standards and portals only, so it works the same in KDE, GNOME and the rest,
+and inside Flatpak:
+
+| Need | How | Crate |
+| --- | --- | --- |
+| Vault key for automatic unlock, Vault token | Secret Service (D-Bus), or the Secret portal inside Flatpak | `oo7` |
+| Notifications while not in front | Notification portal | `ashpd` |
+| Choosing files to import, download targets, shared folders | File chooser portal (returns fds) | `ashpd` |
+| Light or dark | Settings portal `color-scheme`, with a manual override | `ashpd` |
+| Screen lock | logind / ScreenSaver signals | `zbus` |
+| `ssh://`, `rdp://`, `vnc://` links | `.desktop` file with `MimeType=x-scheme-handler/…`; open the connect dialog, never connect by themselves | — |
+| One instance | a D-Bus name; a second start passes its arguments to the first | `zbus` |
+| ssh-agent | `SSH_AUTH_SOCK` | `ssh-agent-lib` or our own client (M3) |
+
+## 7. Errors and logs
+
+- Libraries return typed errors (`thiserror`); the interface turns each into the sentence the
+  DESIGN asks for, with the technical chain behind Show log. No panics in library code; a panic
+  in a worker ends that session only.
+- Logs use `tracing`, with a redaction layer: secret types cannot be formatted (their `Debug` and
+  `Display` print `[redacted]`), and fields that carry server text are escaped. Every session has
+  its own log, shown by Show log; files rotate and are never shared by the app.
+
+## 8. Code layout
+
+```
+crates/
+  core/         application state, commands and events, session manager (no toolkit)
+  model/        connections, folders, sources: types and validation
+  sources/      source folders: file format, atomic writes, watching, conflicts
+  vault/        the vault format and crypto
+  credentials/  resolution of credential names: own vault, HashiCorp Vault, ask
+  ipc/          main ⇄ worker messages, fds, shared buffers
+  sandbox/      Landlock, seccomp, namespaces, fd hygiene
+  broker/       sockets, files and folders opened for workers
+  ssh/          SSH sessions on russh (runs in the worker)
+  rdp/          RDP sessions on IronRDP (worker)
+  vnc/          our RFB client (worker)
+  terminal/     terminal core wrapper, damage, selection, search (worker)
+  import/       other managers' formats (helper)
+  hashivault/   HashiCorp Vault / OpenBao client (helper)
+  platform/     Secret Service, portals, single instance, screen lock
+  worker/       the my-cm-worker executable
+app/            the my-cm executable: interface and bridge
+tools/          test-server containers, scripts
+fuzz/           cargo-fuzz targets
+```
+
+Each crate has its own tests; the dependency direction is one-way (`app` → `core` → the rest;
+nothing in `crates/` depends on the interface toolkit).
+
+## 9. Dependencies and supply chain
+
+- Every dependency is chosen for maturity, maintenance, licence and security history, and written
+  in this document when it is added. `cargo-deny` checks licences (GPL-3.0-or-later compatible
+  only), advisories (RustSec), duplicate versions and sources (crates.io only); `cargo-audit` in
+  CI. `Cargo.lock` is committed; features are minimal.
+- Rust stable, edition 2024; the minimum supported Rust version is the current stable at each
+  release.
+- No network access at run time except to the servers the user connects to and the HashiCorp
+  Vault the user configured. No telemetry, no update checks.
+
+## 10. Threat model
+
+### 10.1 What is protected
+
+| Asset | Why it matters |
+| --- | --- |
+| Credentials: passwords, private keys, passphrases, Vault tokens | access to every machine the user manages |
+| The vault file and its key | holds the credentials |
+| Host-key and certificate trust | a forged one hands the session to an attacker |
+| The user's files and other sessions | reachable from a compromised session if it is not confined |
+| Session content: what is typed and shown | may contain secrets |
+| Shared sources | other people connect with what they say |
+
+### 10.2 Who may attack
+
+| Adversary | Can |
+| --- | --- |
+| **A malicious or compromised server** | send anything over SSH, RDP or VNC: escape sequences, crafted images and codecs, huge or malformed messages, file names, clipboard data; try to exploit a parser bug |
+| **A network attacker** | intercept, change and redirect traffic between my-cm and a server or HashiCorp Vault |
+| **A writer of a shared source** (a colleague, or whoever took over their machine) | put any content into connection files: misleading names, hostile host names, `ProxyCommand`-like fields, huge files |
+| **A crafted import file** | the same, in other managers' formats |
+| **A malicious link** (`ssh://…` on a web page) | ask my-cm to connect somewhere |
+| **Another local user** | read files with weak permissions, watch process lists |
+| **Thieves of a disk or a backup** | read the vault file offline |
+
+### 10.3 Threats and answers
+
+| Threat | Answer |
+| --- | --- |
+| A parser bug in a protocol, codec or terminal is exploited by a server | memory-safe Rust parsers, fuzzed; the code runs in a confined worker with no files, no network of its own, no other sessions and no credentials but its own (2.2) |
+| A compromised worker attacks the main process | the main process treats worker messages as hostile: bounded decoder, fuzzed; sealed shared memory; no shared address space |
+| A compromised worker steals credentials | it never holds private keys (signing in the main process); a password reaches only the worker of that session, at the moment of use |
+| A server or network attacker impersonates a host | host keys and certificates checked against our stores, no way to switch the check off; a changed key cannot be accepted in one click (DESIGN principle 6) |
+| Terminal output acts outside the screen | dangerous sequences off or filtered (untrusted-remote skill): no clipboard write by default, no reports that echo input, links only on click |
+| A shared source or import carries a command | nothing in a source or import runs; commands such as `ProxyCommand` are imported switched off and need the user's approval in that connection |
+| A shared source names a credential to exfiltrate it to an attacker's host | credentials are bound to connections by the user: the first time a shared connection uses a credential name with a host it has not been used with before, my-cm asks |
+| A link connects silently | links open the connect dialog filled in; they never connect by themselves |
+| Offline attack on the vault | Argon2id (256 MiB, 3 passes) and XChaCha20-Poly1305; the vault key is random, the password only wraps it |
+| Secrets leak to disk or other processes | zeroising types, no core dumps, `PR_SET_DUMPABLE` 0, no secrets in argv, environment, logs or files; clipboard copies cleared after 30 s and marked sensitive |
+| Supply-chain compromise of a dependency | few dependencies, chosen deliberately; `cargo-deny`, `cargo-audit`, committed lock file; workers confined so a compromised protocol crate is still contained |
+
+### 10.4 Out of scope
+
+- Malware running as the same user with the session unlocked: it can read the screen and the
+  keyboard (on X11 trivially) and ask the Secret Service; my-cm raises the bar (no dumps, no
+  ptrace) but cannot win against it.
+- A compromised kernel, root, or a compromised desktop compositor.
+- A compromised HashiCorp Vault server: it is trusted for the secrets it holds; my-cm still
+  parses its answers only in a confined helper.
+- Physical attacks on an unlocked, unattended computer.
+
+### 10.5 Residual risks, said plainly
+
+- The interface toolkit and the GPU driver run in the main process; they render text and images
+  we produce, not server data, but they are large C++ code bases.
+- RDP's H.264 decoding (when it comes) runs in the worker, in C if it uses the system decoder; the
+  sandbox is what protects against it.
+- A user can allow reduced isolation on a kernel without Landlock; my-cm then says so on every
+  session.
+
+## 11. Decisions
+
+| Date | Decision | Where |
+| --- | --- | --- |
+| 2026-12-16 | Rust, Linux only, native; the direction (processes, protocols, order) | CLAUDE.md |
+| 2026-12-16 | Sources are folders of TOML files; credentials referenced by name | 3.1 |
+| 2026-12-16 | HashiCorp Vault / OpenBao over HTTP only | 2.3, 2.5 |
+| 2026-12-16 | The look | DESIGN.md |
+| 2026-12-22 | Workers open no connections: the broker passes sockets; SSH keys stay in the main process | 2.2, 2.5 |
+| 2026-12-22 | IPC: `SOCK_SEQPACKET`, `postcard`, sealed `memfd` framebuffers | 2.4 |
+| 2026-12-22 | Vault: Argon2id + XChaCha20-Poly1305, wrapped random key, CBOR contents | 3.2 |
+| 2026-12-22 | Desktop integration through portals and Secret Service (`ashpd`, `oo7`, `zbus`) | 6 |

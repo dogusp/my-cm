@@ -1,0 +1,98 @@
+# my-cm roadmap
+
+The order of work, what each milestone delivers and how we know it is done. A milestone is done
+only when every layer of it (core, interface, tests including live tests, docs, CI) is finished to
+production quality; it is marked done here in the change that finishes it. The plan behind it is
+`docs/ARCHITECTURE.md`; the look is `docs/DESIGN.md`.
+
+Progress is tracked here and nowhere else (no issue tracker for now).
+
+## M0: decisions and measurements (in progress, started 2026-12-22)
+
+- [x] The approved screens written into `docs/DESIGN.md` (2026-12-22)
+- [ ] `docs/ARCHITECTURE.md` with the threat model, every decision with its measurement
+- [ ] Interface toolkit: Qt Quick (cxx-qt) or Slint, by the five tests (`research/m0/toolkit/`)
+- [ ] Terminal core chosen by esctest/vttest, robustness and throughput (`research/m0/terminal/`)
+- [ ] What russh and IronRDP support, live-tested; the gaps sized (`research/m0/protocols/`)
+- [ ] Vault KDF cost measured on an idle machine (`research/m0/vault-kdf/`)
+- [ ] Skills updated for the chosen toolkit, terminal core and protocols
+
+**Done when** every "pending" in ARCHITECTURE is replaced by a decision with its numbers.
+
+## M1: skeleton
+
+The workspace of `docs/ARCHITECTURE.md` section 8, building and tested in CI:
+
+- the window with our title bar, tab strip, connection pane, status bar, light and dark, keyboard
+  and accessibility from the first screen (DESIGN tokens and controls);
+- the worker executable, its sandbox (Landlock, seccomp, namespaces) with tests that prove each
+  rule (a forbidden call kills the worker; a file outside the allowed folder cannot be opened);
+- the IPC crate with fuzz targets both ways, sealed shared memory, fd passing;
+- the broker opening sockets for a worker;
+- CI on GitHub Actions: fmt, clippy, tests, `cargo-deny`, `cargo-audit`, fuzz smoke runs;
+- the single-instance D-Bus name and the `.desktop` file.
+
+**Done when** an empty my-cm window opens on KDE and GNOME (Wayland and X11), a test worker runs
+confined, and CI is green.
+
+## M2: connections, vault, imports
+
+- Sources: the default folder, adding and moving sources, TOML format with `format = 1`, atomic
+  writes, inotify and polling, offline sources, conflicts (DESIGN `conflict.png`).
+- The connection tree, filter, editor (SSH, RDP, VNC fields), context menu, delete with undo.
+- The vault: format spec (`docs/VAULT-FORMAT.md`) with test vectors, first start, unlock, lock on
+  idle and screen lock, Secret Service unlock, credentials settings, credential names and their
+  set-up (DESIGN `credentials.png`, `setup-name.png`).
+- HashiCorp Vault / OpenBao: sign-in (OIDC, LDAP, user name, token), KV v2 secrets, the
+  vault-client helper; live tests against both in containers.
+- Imports: `~/.ssh/config`, `.rdp`, Remmina, mRemoteNG, Remote Desktop Manager, CSV, in the
+  import helper, fuzzed.
+
+## M3: SSH terminal
+
+- SSH sessions in the worker on russh: algorithms, host keys (our store, `~/.ssh/known_hosts`
+  read-only, hashed entries, `@cert-authority`), keys signed in the main process, ssh-agent,
+  certificates, keyboard-interactive, jump hosts, keep-alives, reconnect.
+- `ssh_config` support matching OpenSSH.
+- HashiCorp Vault SSH certificate signing.
+- The terminal: the chosen core, GPU-drawn grid, selection, copy and paste, search, split,
+  scrollback, links, bracketed paste, mouse, OSC 52 policy, the hostile-output corpus.
+- Connecting steps, errors, lost sessions (DESIGN connecting and failing screens).
+- Live tests: OpenSSH (several versions), Dropbear, hostile servers.
+
+## M4: SFTP and tunnels
+
+- Files beside the terminal on the same connection: browse, upload, download, transfers, safe
+  names (untrusted-remote skill), download targets through the portal.
+- Tunnels: local, remote, SOCKS, agent and X11 forwarding, through the broker.
+
+## M5: RDP
+
+- RDP sessions on IronRDP: NLA, certificate pinning, graphics with the codecs the M0 audit lists,
+  the gaps written by us and sent upstream (EGFX/H.264, RD Gateway, display control and
+  multi-monitor, audio, clipboard, drive redirection), keyboard grab and Right Ctrl, full screen.
+- Live tests against xrdp and a Windows Server evaluation VM.
+
+## M6: VNC
+
+- Our RFB client: Raw, CopyRect, Tight, ZRLE, cursor and desktop size, VeNCrypt, RA2; scale,
+  view only, clipboard.
+- Live tests against TigerVNC and x11vnc.
+
+## M7: finishing
+
+- Quick connect (Ctrl+Shift+K), `ssh://`, `rdp://`, `vnc://` handlers.
+- Packaging (Flatpak, `.rpm`, `.deb`: decided with the owner), the changelog, third-party
+  licences; release preparation stops before tagging (CLAUDE.md: the owner says when).
+
+## Things the owner has to do by hand
+
+Collected here so they can be done together at the end of a milestone.
+
+| When | What | Why |
+| --- | --- | --- |
+| M0 | `sudo dnf install vttest` | the terminal core test (`research/m0/terminal/`) |
+| M0 | Run the checklists marked "needs the owner" in `research/m0/toolkit/*/RESULTS.md` (keyboard grab, Orca, Chinese input) | they need a person at the desktop |
+| M0 | Look at the desktop's accessibility bus with Claude: on 2026-12-22 it refused connections (`/run/user/1000/at-spi/bus_0`, three bus launchers running); the automated tests use a private bus instead | Orca needs the desktop's bus |
+| M1 | Create the public GitHub repository and allow the first push | CI runs there |
+| M5 | Download the Windows Server evaluation ISO and accept its licence; my-cm's scripts then build the test VM | real RDP tests |

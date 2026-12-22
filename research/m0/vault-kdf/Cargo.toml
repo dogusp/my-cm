@@ -1,0 +1,18 @@
+[package]
+name = "vault-kdf-bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+description = "M0: Argon2id cost on the reference machine, to choose the vault's KDF parameters"
+
+[workspace]
+
+[dependencies]
+argon2 = { version = "0.6.0", default-features = false, features = ["alloc"] }
+
+[profile.release]
+debug = false
+
+[features]
+parallel = ["argon2/parallel"]
