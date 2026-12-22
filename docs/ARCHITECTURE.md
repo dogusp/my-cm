@@ -198,20 +198,75 @@ with test vectors in M2; the decisions:
 
 ## 4. Protocols
 
-### 4.1 SSH: `russh`
+### 4.1 SSH: `russh` (measured 2026-12-22, `research/m0/protocols/`)
 
-> **Pending M0 measurement** (`research/m0/protocols/`): supported algorithms, certificates, FIDO
-> keys, agent, channels, and the gaps we write. Filled in from RESULTS.md.
+**russh** 0.66 with `ssh-key` and `russh-sftp`, pinned to exact versions. Live against OpenSSH
+7.9, 8.3, 8.8 and 10.6 and Dropbear (214 checks): post-quantum key exchange
+(`mlkem768x25519-sha256`, OpenSSH 10's default; `sntrup761x25519-sha512`), strict KEX, every
+common cipher and MAC, ed25519/ecdsa/rsa-sha2 and ML-DSA keys, encrypted OpenSSH keys, user
+certificates, ssh-agent signing, keyboard-interactive, PTY, SFTP, all four forwarding kinds, X11
+and agent forwarding, ProxyJump, rekeying and keep-alives work.
 
-Decided already: OpenSSH compatibility is the acceptance test; `ssh_config` is read fully
-(`Include`, `Match`, `Host` patterns, `ProxyJump`, `CertificateFile`, `IdentityFile`,
-`IdentitiesOnly`, `HostKeyAlias`…) by our own parser, matched against OpenSSH's behaviour in
-tests; `known_hosts` read in OpenSSH format including hashed entries and `@cert-authority` /
-`@revoked`; terminal, SFTP and tunnels share one connection.
+What we add, measured as necessary:
 
-### 4.2 RDP: IronRDP
+- **Our own `known_hosts` matcher** with OpenSSH's semantics (wildcards, negation,
+  `[host]:port`, hashed names, `@cert-authority`, `@revoked`, several files), on top of
+  `ssh-key`'s parser, tested against `ssh-keygen -F`. russh's own matcher is exact-match only and
+  **trusts a key that OpenSSH has `@revoked`**. Estimated 500 to 700 lines.
+- **Host-certificate validation** (CA, principals, validity, critical options): russh checks only
+  the certificate's type. 150 to 250 lines.
+- **A client handler that refuses every channel the server opens unasked**: russh's default
+  accepted all six kinds from a hostile server; ours refused them live.
+- **A timeout around connect, key exchange and authentication**: russh has none (a frozen server
+  was still waited for after 20 s). Keep-alives end a frozen session (measured 5.8 s at 2 s × 2).
+- X11 cookie substitution; FIDO keys through ssh-agent first (supported by russh's signature
+  format, to be tested with a hardware key), directly later.
+- Fuzz targets for russh's packet and key parsing (upstream has none), offered upstream with the
+  `known_hosts` matcher and default-deny channels.
 
-> **Pending M0 measurement** (`research/m0/protocols/`).
+`ssh_config` is parsed with **`ssh2-config`** (MIT), which gave the same result as `ssh -G` for
+`Include`, `Match originalhost`, `Match host` and negated patterns; `russh-config` refuses a file
+starting with `Include` and ignores `Match`. The `ssh -G` comparison stays a regression test.
+`ProxyCommand` and `Match exec` from a shared source never run; from the user's own
+`~/.ssh/config` they run only after the user approved them in that connection.
+
+russh had 40 GitHub advisories, 36 of them in 2026, found by audits: exact version pins,
+`cargo-deny` in CI and prompt updates are part of using it, and the worker's confinement is what
+contains the next one.
+
+### 4.2 RDP: IronRDP (measured 2026-12-22, `research/m0/protocols/`)
+
+**IronRDP** 0.19 with `ironrdp-client` as the engine inside the RDP worker, pinned exactly.
+Live against xrdp 0.10.7 and FreeRDP's shadow server: TLS, CredSSP with NTLM (a wrong password
+is refused before a session opens), EGFX with H.264 (AVC420) and RemoteFX progressive, legacy
+bitmaps, keyboard and mouse, resize through Display Control; first frame in 0.4 to 0.8 s on
+loopback. Read in the source, not yet run: Kerberos, RD Gateway (`ironrdp-mstsgu`: WebSocket,
+HTTP and RPC-over-HTTP transports), multi-monitor, clipboard, audio, drive, printer and USB
+redirection, auto-reconnect, server redirection, AVC444. Upstream has about 60 fuzz targets and
+no advisories.
+
+Rules for using it, from the measurements:
+
+- Always `CertificateValidation::Strict` with our pinning callback (**the default accepts any
+  certificate**), and always a connection timeout (the default is 900 s).
+- A `tracing` filter in the worker keeps `ironrdp_connector::credssp` at `info`: at `debug` it
+  logs the whole NTLM exchange, enough to crack the password offline. Fixed upstream as well.
+- Liveness is ours until upstream has it: IronRDP never advertises heartbeat support, so a frozen
+  server left the session open (99 s measured). We advertise it upstream and keep a no-data
+  watchdog. 150 to 250 lines.
+- The password is a plain `String` in IronRDP; we send a zeroising change upstream and, until
+  then, hand it over as late and drop it as early as the API allows.
+- Ours to write: smart-card redirection on Linux through PC/SC (1,500 to 2,000 lines), drive
+  redirection confined to the chosen folder, the certificate pin store.
+- **H.264** (decided 2026-12-22): OpenH264 built from source carries no patent licence, and
+  IronRDP's loader accepts only Cisco's own binaries. Order of decoders: the system's hardware
+  decoder through VA-API behind IronRDP's `H264Decoder` trait, where the distribution's drivers
+  offer H.264 (some, Fedora's Mesa among them, leave it out for patent reasons); otherwise Cisco's OpenH264 binary,
+  downloaded on first use only after the user agrees (as Firefox does); otherwise RemoteFX
+  progressive, which needs no patent licence and which Windows and xrdp both offer. The decoder
+  runs in the confined worker.
+- The Windows Server evaluation VM is needed before M5 is done: Kerberos, AVC444, auto-reconnect,
+  RD Gateway, licensing and Windows logon errors cannot be tested with xrdp or FreeRDP.
 
 ### 4.3 VNC: our own RFB client
 
@@ -371,3 +426,5 @@ nothing in `crates/` depends on the interface toolkit).
 | 2026-12-22 | IPC: `SOCK_SEQPACKET`, `postcard`, sealed `memfd` framebuffers | 2.4 |
 | 2026-12-22 | Vault: Argon2id + XChaCha20-Poly1305, wrapped random key, CBOR contents | 3.2 |
 | 2026-12-22 | Desktop integration through portals and Secret Service (`ashpd`, `oo7`, `zbus`) | 6 |
+| 2026-12-22 | SSH on russh with our known-hosts matcher, certificate checks, channel refusal, timeouts; `ssh2-config` | 4.1 |
+| 2026-12-22 | RDP on `ironrdp-client`; H.264 by VA-API, then Cisco's binary with consent, then RemoteFX | 4.2 |

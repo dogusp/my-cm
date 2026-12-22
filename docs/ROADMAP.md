@@ -13,7 +13,8 @@ Progress is tracked here and nowhere else (no issue tracker for now).
 - [ ] `docs/ARCHITECTURE.md` with the threat model, every decision with its measurement
 - [ ] Interface toolkit: Qt Quick (cxx-qt) or Slint, by the five tests (`research/m0/toolkit/`)
 - [ ] Terminal core chosen by esctest/vttest, robustness and throughput (`research/m0/terminal/`)
-- [ ] What russh and IronRDP support, live-tested; the gaps sized (`research/m0/protocols/`)
+- [x] What russh and IronRDP support, live-tested; the gaps sized (`research/m0/protocols/`,
+  2026-12-22)
 - [ ] Vault KDF cost measured on an idle machine (`research/m0/vault-kdf/`)
 - [ ] Skills updated for the chosen toolkit, terminal core and protocols
 
@@ -95,4 +96,5 @@ Collected here so they can be done together at the end of a milestone.
 | M0 | Run the checklists marked "needs the owner" in `research/m0/toolkit/*/RESULTS.md` (keyboard grab, Orca, Chinese input) | they need a person at the desktop |
 | M0 | Look at the desktop's accessibility bus with Claude: on 2026-12-22 it refused connections (`/run/user/1000/at-spi/bus_0`, three bus launchers running); the automated tests use a private bus instead | Orca needs the desktop's bus |
 | M1 | Create the public GitHub repository and allow the first push | CI runs there |
-| M5 | Download the Windows Server evaluation ISO and accept its licence; my-cm's scripts then build the test VM | real RDP tests |
+| M5 | Download the Windows Server 2025 evaluation ISO and accept its licence, then follow `research/m0/protocols/RESULTS.md` section 4.1 (libvirt is already installed on this machine) | Kerberos, AVC444, auto-reconnect, RD Gateway and real Windows behaviour |
+| M3 | With a FIDO2 security key: make `ed25519-sk` and `ecdsa-sk` keys and let the SSH probe sign with them (each needs a touch) | FIDO keys through ssh-agent |
