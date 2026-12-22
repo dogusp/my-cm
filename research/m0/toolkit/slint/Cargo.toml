@@ -1,0 +1,49 @@
+[package]
+name = "my-cm-spike-slint"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+description = "my-cm M0 toolkit bake-off: the Slint candidate (research spike, not product code)"
+
+# Standalone: not part of any workspace.
+[workspace]
+
+[dependencies]
+# GPL-3.0-only option of Slint's licence, compatible with this spike's GPL-3.0-or-later.
+slint = { version = "=1.19.1", default-features = false, features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-skia-opengl",
+    "accessibility",
+    "raw-window-handle-06",
+    # Only for RawLogger (raw winit key and input-method events, diagnostics of tests 2 and 5).
+    "unstable-winit-030",
+] }
+# Not used directly: Slint's font discovery (fontique) links fontconfig, which needs
+# fontconfig-devel at build time; fontique's documented `fontconfig-dlopen` feature loads
+# libfontconfig.so.1 at run time instead. Listed only to switch that feature on.
+fontique = { version = "0.12", default-features = false, features = ["fontconfig-dlopen"] }
+glow = "0.18"
+raw-window-handle = "0.6"
+rustix = { version = "1", features = ["fs", "mm", "thread", "time"] }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"] }
+x11rb = { version = "0.13", features = ["allow-unsafe-code", "dl-libxcb"] }
+x11-dl = "2.21"
+
+[features]
+# Slint's other OpenGL renderer, for a comparison run of test 1 (`--renderer femtovg`).
+# Off by default: the measured program and its dependency count are Skia's.
+femtovg = ["slint/renderer-femtovg"]
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[profile.release]
+debug = "line-tables-only"

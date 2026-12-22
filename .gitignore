@@ -15,3 +15,4 @@ __pycache__/
 research/**/target/
 research/**/results/raw/
 research/m0/toolkit/fonts/
+research/m0/toolkit/slint/link-shim/

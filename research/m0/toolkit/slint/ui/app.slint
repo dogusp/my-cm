@@ -1,0 +1,450 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The M0 toolkit spike for Slint: the program described in ../../SPEC.md.
+// Plain colours on purpose; only behaviour, accessibility and timing are measured.
+
+import "../../fonts/UbuntuSans[wdth,wght].ttf";
+import "../../fonts/UbuntuSansMono[wght].ttf";
+
+// One visible row of the flattened tree, produced on demand by the Rust model.
+export struct TreeRow {
+    name: string,
+    // 0 for top-level folders, 1 for sub-folders, 2 for leaves.
+    level: int,
+    folder: bool,
+    expanded: bool,
+    // 0 connected (filled circle), 1 connecting (ring), 2 failed (triangle).
+    status: int,
+}
+
+global Palette {
+    out property <color> window: #1e1f22;
+    out property <color> pane: #26282c;
+    out property <color> raised: #2f3136;
+    out property <color> text: #e6e7ea;
+    out property <color> muted: #a3a6ad;
+    out property <color> accent: #4c8dff;
+    out property <color> selection: #2c4570;
+    out property <color> ok: #4cc38a;
+    out property <color> busy: #e8b04a;
+    out property <color> bad: #ff6b6b;
+}
+
+global Theme {
+    out property <length> row-height: 24px;
+    out property <length> indent: 18px;
+}
+
+component StatusMark inherits Rectangle {
+    in property <int> status;
+    width: 10px;
+    height: 10px;
+    // Filled circle: connected.
+    if root.status == 0: Rectangle {
+        border-radius: self.width / 2;
+        background: #4cc38a;
+    }
+    // Ring: connecting.
+    if root.status == 1: Rectangle {
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: #e8b04a;
+    }
+    // Triangle: failed.
+    if root.status == 2: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 10;
+        viewbox-height: 10;
+        fill: #ff6b6b;
+        commands: "M 5 0 L 10 10 L 0 10 Z";
+    }
+}
+
+component Chevron inherits Path {
+    in property <bool> expanded;
+    width: 10px;
+    height: 10px;
+    viewbox-width: 10;
+    viewbox-height: 10;
+    fill: #a3a6ad;
+    commands: root.expanded ? "M 0 2 L 10 2 L 5 8 Z" : "M 2 0 L 8 5 L 2 10 Z";
+}
+
+// A virtualised list. The Slint compiler instantiates only the visible rows of a `for` loop
+// placed directly in an element named `ListView` that has these five length properties
+// (i-slint-compiler object_tree.rs, "Custom ListView is OK, but it must have these properties").
+// Written here instead of taking std-widgets' ListView so that no widget style is involved.
+component ListView inherits Rectangle {
+    in-out property <length> content-y <=> flick.content-y;
+    in-out property <length> content-height <=> flick.content-height;
+    in-out property <length> content-width <=> flick.content-width;
+    out property <length> visible-height <=> flick.height;
+    out property <length> visible-width <=> flick.width;
+    callback flicked <=> flick.flicked;
+
+    flick := Flickable {
+        x: 0;
+        y: 0;
+        width: parent.width - 8px;
+        height: parent.height;
+        @children
+    }
+
+    // A thin, passive scroll position indicator; dragging is done on the list itself.
+    if flick.content-height > flick.height: Rectangle {
+        x: parent.width - 6px;
+        width: 4px;
+        border-radius: 2px;
+        background: #ffffff40;
+        height: max(24px, flick.height * flick.height / flick.content-height);
+        y: (flick.height - self.height) * (-flick.content-y) / max(1px, flick.content-height - flick.height);
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "my-cm-spike-slint";
+    preferred-width: 1600px;
+    preferred-height: 1000px;
+    min-width: 800px;
+    min-height: 500px;
+    background: Palette.window;
+    default-font-family: "Ubuntu Sans";
+    default-font-size: 14px;
+
+    // ---- Tree ----
+    in property <[TreeRow]> rows;
+    in-out property <int> current-row: 0;
+    // Scroll offset of the tree, read and driven by the scripted scroll test.
+    in-out property <length> tree-content-y <=> list.content-y;
+    out property <length> tree-visible-height <=> list.visible-height;
+    out property <length> tree-content-height <=> list.content-height;
+    out property <bool> tree-has-focus <=> tree-scope.has-focus;
+    callback toggle-row(int);
+    callback select-row(int);
+    // Keys on the tree: returns true when handled.
+    callback tree-key(string, bool) -> bool;
+
+    // ---- Tabs ----
+    in-out property <int> current-tab: 0;
+    in property <int> tab-count: 8;
+    callback tab-selected(int);
+
+    // ---- Remote screen ----
+    in property <image> screen;
+    in property <bool> grab-active;
+    out property <bool> surface-has-focus <=> surface-scope.has-focus;
+    // Key text, alt, control, shift, meta, repeat. Returns true when the surface takes the key.
+    callback surface-key-pressed(string, bool, bool, bool, bool, bool) -> bool;
+    callback surface-key-released(string, bool, bool, bool, bool) -> bool;
+    callback surface-clicked();
+    callback surface-focus-changed(bool);
+
+    // ---- Text field ----
+    in-out property <string> field-text <=> field.text;
+    out property <string> field-preedit <=> field.preedit-text;
+    callback field-edited(string);
+    callback field-accepted(string);
+    callback field-preedit-changed(string);
+
+    public function ensure-row-visible(row: int) {
+        if (row * Theme.row-height < -list.content-y) {
+            list.content-y = -row * Theme.row-height;
+        } else if ((row + 1) * Theme.row-height > -list.content-y + list.visible-height) {
+            list.content-y = -((row + 1) * Theme.row-height - list.visible-height);
+        }
+    }
+
+    public function focus-tree() {
+        tree-scope.focus();
+    }
+
+    public function focus-field() {
+        field.focus();
+    }
+
+    public function focus-surface() {
+        surface-scope.focus();
+    }
+
+    HorizontalLayout {
+        padding: 0px;
+        spacing: 1px;
+
+        // Left: the tree and, under it, the one-line text field.
+        VerticalLayout {
+            width: 360px;
+            spacing: 1px;
+
+            Rectangle {
+                background: Palette.pane;
+                vertical-stretch: 1;
+
+                tree-scope := FocusScope {
+                    accessible-role: tree;
+                    accessible-label: "Connections";
+                    accessible-item-count: root.rows.length;
+                    accessible-delegate-focus: root.current-row;
+                    key-pressed(event) => {
+                        if (root.tree-key(event.text, event.modifiers.shift)) {
+                            return accept;
+                        }
+                        reject
+                    }
+
+                    list := ListView {
+                        width: 100%;
+                        height: 100%;
+
+                        for row[index] in root.rows: Rectangle {
+                            height: Theme.row-height;
+                            background: index == root.current-row
+                                ? (tree-scope.has-focus ? Palette.selection : #33363c)
+                                : transparent;
+                            accessible-role: list-item;
+                            accessible-label: row.name;
+                            accessible-item-selectable: true;
+                            accessible-item-selected: index == root.current-row;
+                            // AccessKit's AT-SPI layer takes the set size from the container
+                            // (the tree, all visible rows), so the position is the visible row
+                            // too: "2 of 30", consistent with what is exposed. The sibling
+                            // position ("1 of 10, level 2") cannot be expressed (RESULTS.md).
+                            accessible-item-index: index;
+                            accessible-expandable: row.folder;
+                            accessible-expanded: row.expanded;
+                            accessible-action-default => {
+                                root.select-row(index);
+                            }
+                            accessible-action-expand => {
+                                root.toggle-row(index);
+                            }
+
+                            // Selection bar (3 px), as in the approved look.
+                            Rectangle {
+                                x: 0;
+                                width: index == root.current-row ? 3px : 0px;
+                                background: Palette.accent;
+                            }
+
+                            TouchArea {
+                                clicked => {
+                                    tree-scope.focus();
+                                    root.select-row(index);
+                                }
+                                double-clicked => {
+                                    if (row.folder) {
+                                        root.toggle-row(index);
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 8px + row.level * Theme.indent;
+                                padding-right: 8px;
+                                spacing: 6px;
+                                alignment: start;
+
+                                Rectangle {
+                                    width: 14px;
+                                    if row.folder: Chevron {
+                                        expanded: row.expanded;
+                                        accessible-role: none;
+                                    }
+                                    if row.folder: TouchArea {
+                                        clicked => {
+                                            tree-scope.focus();
+                                            root.select-row(index);
+                                            root.toggle-row(index);
+                                        }
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    StatusMark {
+                                        status: row.status;
+                                        accessible-role: none;
+                                    }
+                                }
+
+                                Text {
+                                    text: row.name;
+                                    color: Palette.text;
+                                    vertical-alignment: center;
+                                    font-weight: row.folder ? 600 : 400;
+                                    overflow: elide;
+                                    accessible-role: none;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 40px;
+                background: Palette.pane;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+
+                    field-label := Text {
+                        text: "Filter";
+                        color: Palette.muted;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        background: Palette.raised;
+                        border-radius: 4px;
+                        border-width: field.has-focus ? 2px : 1px;
+                        border-color: field.has-focus ? Palette.accent : #45484f;
+                        height: 28px;
+                        y: (parent.height - self.height) / 2;
+
+                        field := TextInput {
+                            x: 8px;
+                            width: parent.width - 16px;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            color: Palette.text;
+                            single-line: true;
+                            accessible-label: field-label.text;
+                            accessible-placeholder-text: "Type to filter";
+                            edited => {
+                                root.field-edited(self.text);
+                            }
+                            accepted => {
+                                root.field-accepted(self.text);
+                            }
+                            changed preedit-text => {
+                                root.field-preedit-changed(self.preedit-text);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Right: the tab strip and the remote screen.
+        VerticalLayout {
+            spacing: 1px;
+
+            tab-scope := FocusScope {
+                height: 36px;
+                accessible-role: tab-list;
+                accessible-label: "Sessions";
+                accessible-item-count: root.tab-count;
+                accessible-delegate-focus: root.current-tab;
+                key-pressed(event) => {
+                    if (event.text == Key.RightArrow) {
+                        root.tab-selected(Math.min(root.tab-count - 1, root.current-tab + 1));
+                        return accept;
+                    }
+                    if (event.text == Key.LeftArrow) {
+                        root.tab-selected(Math.max(0, root.current-tab - 1));
+                        return accept;
+                    }
+                    reject
+                }
+
+                Rectangle {
+                    background: Palette.pane;
+
+                    HorizontalLayout {
+                        spacing: 1px;
+                        alignment: start;
+
+                        for i in root.tab-count: Rectangle {
+                            width: 140px;
+                            background: i == root.current-tab ? Palette.raised : Palette.pane;
+                            accessible-role: tab;
+                            accessible-label: "Session " + (i + 1);
+                            accessible-item-selectable: true;
+                            accessible-item-selected: i == root.current-tab;
+                            accessible-item-index: i;
+                            accessible-item-count: root.tab-count;
+                            accessible-action-default => {
+                                root.tab-selected(i);
+                            }
+
+                            Rectangle {
+                                y: parent.height - self.height;
+                                height: i == root.current-tab ? 3px : 0px;
+                                background: Palette.accent;
+                            }
+
+                            Text {
+                                text: "Session " + (i + 1);
+                                color: i == root.current-tab ? Palette.text : Palette.muted;
+                                vertical-alignment: center;
+                                horizontal-alignment: center;
+                                accessible-role: none;
+                            }
+
+                            TouchArea {
+                                clicked => {
+                                    tab-scope.focus();
+                                    root.tab-selected(i);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                background: #000000;
+                vertical-stretch: 1;
+                border-width: surface-scope.has-focus ? 2px : 0px;
+                border-color: root.grab-active ? Palette.busy : Palette.accent;
+
+                surface-scope := FocusScope {
+                    accessible-role: image;
+                    accessible-label: "Remote screen";
+                    accessible-description: root.grab-active
+                        ? "Keyboard captured. Right Ctrl releases it."
+                        : "Keyboard not captured. Click to capture.";
+                    focus-changed-event(reason) => {
+                        root.surface-focus-changed(self.has-focus);
+                    }
+                    capture-key-pressed(event) => {
+                        // While the surface has focus every key goes to the session,
+                        // Tab included (no focus traversal out of the surface).
+                        if (root.surface-key-pressed(event.text, event.modifiers.alt, event.modifiers.control,
+                                event.modifiers.shift, event.modifiers.meta, event.repeat)) {
+                            return accept;
+                        }
+                        reject
+                    }
+                    capture-key-released(event) => {
+                        if (root.surface-key-released(event.text, event.modifiers.alt, event.modifiers.control,
+                                event.modifiers.shift, event.modifiers.meta)) {
+                            return accept;
+                        }
+                        reject
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            surface-scope.focus();
+                            root.surface-clicked();
+                        }
+                    }
+
+                    Image {
+                        x: 2px;
+                        y: 2px;
+                        width: parent.width - 4px;
+                        height: parent.height - 4px;
+                        source: root.screen;
+                        image-fit: contain;
+                        accessible-role: none;
+                    }
+                }
+            }
+        }
+    }
+}
