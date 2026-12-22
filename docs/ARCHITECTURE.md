@@ -275,9 +275,40 @@ desktop size, and the security types VeNCrypt (TLS with certificate checks, X.50
 TLS) and RA2. Plain VNC without TLS is marked in the session header as unencrypted (protocols
 skill). Written in M6 by us: the protocol is small, and no maintained Rust client covers it.
 
-### 4.4 Terminal core
+### 4.4 Terminal core: `alacritty_terminal` (measured 2026-12-22, `research/m0/terminal/`)
 
-> **Pending M0 measurement** (`research/m0/terminal/`).
+Five cores were measured: `alacritty_terminal`, wezterm's `wezterm-term` (`termwiz` is only its
+parser library), `rio-vt`, `vt100` and `avt`, with esctest2 (640 tests each, xterm
+expectations), vttest menus 1, 2 and 8, throughput, hostile inputs, property tests and fuzzing.
+
+**`alacritty_terminal`** 0.26, pinned, using only `Term` and its `vte` parser inside the session
+worker (not its pty or event-loop modules):
+
+- It answers what an interactive terminal must (device attributes, cursor reports, mode reports,
+  kitty keyboard, colour queries through us) and has no screen read-back, no title report and no
+  image decoding: less for a hostile server to use.
+- Its character widths agree with glibc's `wcwidth`, which programs on the server use, on 19 of
+  20 samples (wezterm-term 15, rio-vt 14): fewer broken lines in vim and tmux.
+- 33 crates, all permissive, no C or C++, no threads; 101 to 118 CPU instructions per byte
+  (3.4 to 5.6 times cheaper than wezterm-term).
+- Per-line damage with column bounds, scrollback control, selection, regex search, reflow,
+  OSC 8 links, bracketed paste, mouse modes, kitty keyboard, alternate screen, synchronised
+  output, true colour.
+
+The price: wezterm-term emulates xterm better (esctest 339 against 278 passes), mostly in
+left/right margins (DECSLRM), which alacritty_terminal lacks; it also lacks soft reset (DECSTR),
+blink, and cursor save in mode 1049. wezterm-term was not chosen because it is not published on
+crates.io, pulls 218 crates including image codecs and starts a thread per terminal. We send the
+missing pieces upstream as needed.
+
+Rules, from the measurements:
+
+- The grid is never narrower than 2 columns (a 1-column grid panicked or allocated without bound);
+  fixed upstream as well.
+- OSC strings and titles are capped by us (an endless OSC string grew to 1 GiB) and combining
+  marks per cell are capped (10 million on one cell took 44 s); both sent upstream.
+- OSC 52 clipboard writes off by default, never reads; colour and size queries answered from our
+  own theme and window; the worker caps its own memory (`RLIMIT_AS`).
 
 ## 5. Interface
 
@@ -427,4 +458,5 @@ nothing in `crates/` depends on the interface toolkit).
 | 2026-12-22 | Vault: Argon2id + XChaCha20-Poly1305, wrapped random key, CBOR contents | 3.2 |
 | 2026-12-22 | Desktop integration through portals and Secret Service (`ashpd`, `oo7`, `zbus`) | 6 |
 | 2026-12-22 | SSH on russh with our known-hosts matcher, certificate checks, channel refusal, timeouts; `ssh2-config` | 4.1 |
+| 2026-12-22 | Terminal core `alacritty_terminal` with our caps on grid width, OSC length and combining marks | 4.4 |
 | 2026-12-22 | RDP on `ironrdp-client`; H.264 by VA-API, then Cisco's binary with consent, then RemoteFX | 4.2 |

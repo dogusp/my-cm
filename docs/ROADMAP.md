@@ -12,7 +12,8 @@ Progress is tracked here and nowhere else (no issue tracker for now).
 - [x] The approved screens written into `docs/DESIGN.md` (2026-12-22)
 - [ ] `docs/ARCHITECTURE.md` with the threat model, every decision with its measurement
 - [ ] Interface toolkit: Qt Quick (cxx-qt) or Slint, by the five tests (`research/m0/toolkit/`)
-- [ ] Terminal core chosen by esctest/vttest, robustness and throughput (`research/m0/terminal/`)
+- [x] Terminal core chosen by esctest/vttest, robustness and throughput (`research/m0/terminal/`,
+  2026-12-22: `alacritty_terminal`)
 - [x] What russh and IronRDP support, live-tested; the gaps sized (`research/m0/protocols/`,
   2026-12-22)
 - [ ] Vault KDF cost measured on an idle machine (`research/m0/vault-kdf/`)
@@ -92,7 +93,7 @@ Collected here so they can be done together at the end of a milestone.
 
 | When | What | Why |
 | --- | --- | --- |
-| M0 | `sudo dnf install vttest` | the terminal core test (`research/m0/terminal/`) |
+| M0 (optional) | Look at vttest's screens on a real terminal (`research/m0/terminal/third_party/vttest/vttest`) | the measurements compared them as text only |
 | M0 | Run the checklists marked "needs the owner" in `research/m0/toolkit/*/RESULTS.md` (keyboard grab, Orca, Chinese input) | they need a person at the desktop |
 | M0 | Look at the desktop's accessibility bus with Claude: on 2026-12-22 it refused connections (`/run/user/1000/at-spi/bus_0`, three bus launchers running); the automated tests use a private bus instead | Orca needs the desktop's bus |
 | M1 | Create the public GitHub repository and allow the first push | CI runs there |
