@@ -17,12 +17,17 @@ Nothing is "done" until it ran. Report real results, with output when something 
 | Live | real servers in local containers (OpenSSH, xrdp, a VNC server, HashiCorp Vault, OpenBao…) | `MY_CM_LIVE=1 cargo test --workspace -- --ignored --test-threads=1` |
 | App | the window, run and used | `cargo run` on GNOME and KDE Plasma |
 
-Before every commit: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace`. When `.claude/hooks/` changed:
-`python3 -I -m unittest discover -s .claude/hooks -p 'test_*.py'`.
+Test what changed, not everything (the owner, 2026-12-22). Before every commit:
+`cargo fmt --all --check`, then clippy (`-D warnings`) and `cargo test` for each changed crate and
+each crate that depends on it, with `-p <crate>` (`cargo tree -i <crate> --workspace` lists the
+dependents). A change to `Cargo.toml`, `Cargo.lock` or the workspace lints affects every crate:
+then the whole workspace runs. The full `cargo test --workspace` and every live test run in CI
+and locally when a milestone closes. When `.claude/hooks/` changed:
+`python3 -I -m unittest discover -s .claude/hooks -p 'test_*.py'`. Say which tests ran.
 
 ## Live tests
-Live tests are not optional: a change to a protocol is done only after they ran green.
+Live tests are not optional: a change to a protocol is done only after that protocol's live tests
+ran green (SSH changes run the SSH live tests, not RDP's or VNC's).
 
 - Marked `#[ignore]` and gated on `MY_CM_LIVE=1`, so public CI and contributors without the
   containers skip them. That is the only skipping there is.

@@ -57,10 +57,12 @@ skeleton.
 - **End to end, industry standard.** A milestone is built through every layer (core, interface,
   tests, docs, CI) to production quality, not as a prototype: typed errors, no panics in library
   code, documented public APIs, accessible and keyboard-operable interface, light and dark.
-- **Tests always run.** Before every commit: `cargo fmt --all --check`,
-  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, plus the live
-  tests when the change touches a protocol. The `testing` skill has the details. Report real
-  results only.
+- **Tests run for what changed** (the owner, 2026-12-22: rerunning everything on every step made
+  the work too slow). Before every commit: `cargo fmt --all --check`, clippy with `-D warnings`
+  and the tests of the changed crates and of the crates that depend on them (`-p <crate>`); the
+  live tests of a protocol only when that protocol's code changed. The whole workspace and all
+  live tests run in CI, and locally when a milestone closes. The `testing` skill has the details.
+  Report real results only, and say which tests ran.
 - **Work as a team of agents.** Plan the milestone, then hand independent parts to the agents in
   `.claude/agents/` in parallel: `rust-core`, `protocol-engineer`, `vault`, `platform-integration`
   for the core, `qml-ui` for the interface after `ux-designer` has decided how it works,
