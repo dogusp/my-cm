@@ -1,0 +1,499 @@
+core: avt (avt)
+assist_cpr: false
+include: .*
+tests run: 640; jobs: 12; esctest exits: all esctest processes exited 0; any per-test timeout: false
+wall time: 68.1 s; bytes from esctest: 296541
+oracle answers: DECRQCRA 4241, XTREPORTSGR 2109, XTWINOPS-18 743, CPR 0
+total: pass 106 fail 490 known-xterm-bug-fail 44 pass-despite-xterm-bug 0 skipped 0
+
+failing tests:
+  BSTests.test_BS_AfterNoWrappedInlines: esctypes.InternalError: Timeout waiting to read.
+  BSTests.test_BS_AfterOneWrappedInline: esctypes.InternalError: Timeout waiting to read.
+  BSTests.test_BS_Basic: esctypes.InternalError: Timeout waiting to read.
+  BSTests.test_BS_InitialReverseWraparound: esctypes.InternalError: Timeout waiting to read.
+  BSTests.test_BS_MovesLeftWhenLeftOfLeftMargin: esctypes.InternalError: Timeout waiting to read.
+  BSTests.test_BS_NoWrapByDefault: esctypes.InternalError: Timeout waiting to read.
+  BSTests.test_BS_ReverseWrapGoesToBottom: esctypes.InternalError: Timeout waiting to read.
+  BSTests.test_BS_ReverseWrapRequiresDECAWM: esctypes.InternalError: Timeout waiting to read.
+  BSTests.test_BS_ReverseWrapStartingInDoWrapPosition: Xb
+  BSTests.test_BS_ReverseWrapWithLeftRight: esctypes.InternalError: Timeout waiting to read.
+  BSTests.test_BS_ReversewrapFromLeftEdgeToRightMargin: esctypes.InternalError: Timeout waiting to read.
+  BSTests.test_BS_StopsAtLeftMargin: esctypes.InternalError: Timeout waiting to read.
+  BSTests.test_BS_StopsAtOrigin: esctypes.InternalError: Timeout waiting to read.
+  BSTests.test_BS_WrapsInWraparoundMode: esctypes.InternalError: Timeout waiting to read.
+  CBTTests.test_CBT_ExplicitParameter: esctypes.InternalError: Timeout waiting to read.
+  CBTTests.test_CBT_IgnoresRegion: esctypes.InternalError: Timeout waiting to read.
+  CBTTests.test_CBT_OneTabStopByDefault: esctypes.InternalError: Timeout waiting to read.
+  CBTTests.test_CBT_StopsAtLeftEdge: esctypes.InternalError: Timeout waiting to read.
+  CHATests.test_CHA_DefaultParam: esctypes.InternalError: Timeout waiting to read.
+  CHATests.test_CHA_ExplicitParam: esctypes.InternalError: Timeout waiting to read.
+  CHATests.test_CHA_IgnoresScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  CHATests.test_CHA_OutOfBoundsLarge: esctypes.InternalError: Timeout waiting to read.
+  CHATests.test_CHA_RespectsOriginMode: esctypes.InternalError: Timeout waiting to read.
+  CHATests.test_CHA_ZeroParam: esctypes.InternalError: Timeout waiting to read.
+  CHTTests.test_CHT_ExplicitParameter: esctypes.InternalError: Timeout waiting to read.
+  CHTTests.test_CHT_IgnoresScrollingRegion: esctypes.InternalError: Timeout waiting to read.
+  CHTTests.test_CHT_OneTabStopByDefault: esctypes.InternalError: Timeout waiting to read.
+  CNLTests.test_CNL_DefaultParam: esctypes.InternalError: Timeout waiting to read.
+  CNLTests.test_CNL_ExplicitParam: esctypes.InternalError: Timeout waiting to read.
+  CNLTests.test_CNL_StopsAtBottomLine: esctypes.InternalError: Timeout waiting to read.
+  CNLTests.test_CNL_StopsAtBottomLineWhenBegunBelowScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  CNLTests.test_CNL_StopsAtBottomMarginInScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  CPLTests.test_CPL_DefaultParam: esctypes.InternalError: Timeout waiting to read.
+  CPLTests.test_CPL_ExplicitParam: esctypes.InternalError: Timeout waiting to read.
+  CPLTests.test_CPL_StopsAtTopLine: esctypes.InternalError: Timeout waiting to read.
+  CPLTests.test_CPL_StopsAtTopLineWhenBegunAboveScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  CPLTests.test_CPL_StopsAtTopMarginInScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  CRTests.test_CR_Basic: esctypes.InternalError: Timeout waiting to read.
+  CRTests.test_CR_MovesToLeftMarginWhenLeftOfLeftMarginInOriginMode: Actual:
+  CRTests.test_CR_MovesToLeftMarginWhenRightOfLeftMargin: esctypes.InternalError: Timeout waiting to read.
+  CRTests.test_CR_MovesToLeftOfScreenWhenLeftOfLeftMargin: esctypes.InternalError: Timeout waiting to read.
+  CRTests.test_CR_StaysPutWhenAtLeftMargin: esctypes.InternalError: Timeout waiting to read.
+  CUBTests.test_CUB_AfterNoWrappedInlines: esctypes.InternalError: Timeout waiting to read.
+  CUBTests.test_CUB_AfterOneWrappedInline: esctypes.InternalError: Timeout waiting to read.
+  CUBTests.test_CUB_DefaultParam: esctypes.InternalError: Timeout waiting to read.
+  CUBTests.test_CUB_ExplicitParam: esctypes.InternalError: Timeout waiting to read.
+  CUBTests.test_CUB_StopsAtLeftEdge: esctypes.InternalError: Timeout waiting to read.
+  CUBTests.test_CUB_StopsAtLeftEdgeWhenBegunLeftOfScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  CUBTests.test_CUB_StopsAtLeftMarginInScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  CUDTests.test_CUD_DefaultParam: esctypes.InternalError: Timeout waiting to read.
+  CUDTests.test_CUD_ExplicitParam: esctypes.InternalError: Timeout waiting to read.
+  CUDTests.test_CUD_StopsAtBottomLine: esctypes.InternalError: Timeout waiting to read.
+  CUDTests.test_CUD_StopsAtBottomLineWhenBegunBelowScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  CUDTests.test_CUD_StopsAtBottomMarginInScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  CUFTests.test_CUF_DefaultParam: esctypes.InternalError: Timeout waiting to read.
+  CUFTests.test_CUF_ExplicitParam: esctypes.InternalError: Timeout waiting to read.
+  CUFTests.test_CUF_StopsAtRightEdgeWhenBegunRightOfScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  CUFTests.test_CUF_StopsAtRightMarginInScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  CUFTests.test_CUF_StopsAtRightSide: esctypes.InternalError: Timeout waiting to read.
+  CUPTests.test_CUP_ColumnOnly: esctypes.InternalError: Timeout waiting to read.
+  CUPTests.test_CUP_DefaultParams: esctypes.InternalError: Timeout waiting to read.
+  CUPTests.test_CUP_OutOfBoundsParams: esctypes.InternalError: Timeout waiting to read.
+  CUPTests.test_CUP_RespectsOriginMode: esctypes.InternalError: Timeout waiting to read.
+  CUPTests.test_CUP_RowOnly: esctypes.InternalError: Timeout waiting to read.
+  CUPTests.test_CUP_ZeroIsTreatedAsOne: esctypes.InternalError: Timeout waiting to read.
+  CUUTests.test_CUU_DefaultParam: esctypes.InternalError: Timeout waiting to read.
+  CUUTests.test_CUU_ExplicitParam: esctypes.InternalError: Timeout waiting to read.
+  CUUTests.test_CUU_StopsAtTopLine: esctypes.InternalError: Timeout waiting to read.
+  CUUTests.test_CUU_StopsAtTopLineWhenBegunAboveScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  CUUTests.test_CUU_StopsAtTopMarginInScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  ChangeColorTests.test_ChangeColor_CIELab: esctypes.InternalError: Timeout waiting to read.
+  ChangeColorTests.test_ChangeColor_CIELuv: esctypes.InternalError: Timeout waiting to read.
+  ChangeColorTests.test_ChangeColor_CIEXYZ: esctypes.InternalError: Timeout waiting to read.
+  ChangeColorTests.test_ChangeColor_CIEuvY: esctypes.InternalError: Timeout waiting to read.
+  ChangeColorTests.test_ChangeColor_CIExyY: esctypes.InternalError: Timeout waiting to read.
+  ChangeColorTests.test_ChangeColor_Hash12: esctypes.InternalError: Timeout waiting to read.
+  ChangeColorTests.test_ChangeColor_Hash3: esctypes.InternalError: Timeout waiting to read.
+  ChangeColorTests.test_ChangeColor_Hash6: esctypes.InternalError: Timeout waiting to read.
+  ChangeColorTests.test_ChangeColor_Hash9: esctypes.InternalError: Timeout waiting to read.
+  ChangeColorTests.test_ChangeColor_Multiple: esctypes.InternalError: Timeout waiting to read.
+  ChangeColorTests.test_ChangeColor_RGB: esctypes.InternalError: Timeout waiting to read.
+  ChangeColorTests.test_ChangeColor_RGBI: esctypes.InternalError: Timeout waiting to read.
+  ChangeColorTests.test_ChangeColor_TekHVC: esctypes.InternalError: Timeout waiting to read.
+  ChangeDynamicColorTests.test_ChangeDynamicColor_CIELab: esctypes.InternalError: Timeout waiting to read.
+  ChangeDynamicColorTests.test_ChangeDynamicColor_CIELuv: esctypes.InternalError: Timeout waiting to read.
+  ChangeDynamicColorTests.test_ChangeDynamicColor_CIEXYZ: esctypes.InternalError: Timeout waiting to read.
+  ChangeDynamicColorTests.test_ChangeDynamicColor_CIEuvY: esctypes.InternalError: Timeout waiting to read.
+  ChangeDynamicColorTests.test_ChangeDynamicColor_CIExyY: esctypes.InternalError: Timeout waiting to read.
+  ChangeDynamicColorTests.test_ChangeDynamicColor_Hash12: esctypes.InternalError: Timeout waiting to read.
+  ChangeDynamicColorTests.test_ChangeDynamicColor_Hash3: esctypes.InternalError: Timeout waiting to read.
+  ChangeDynamicColorTests.test_ChangeDynamicColor_Hash6: esctypes.InternalError: Timeout waiting to read.
+  ChangeDynamicColorTests.test_ChangeDynamicColor_Hash9: esctypes.InternalError: Timeout waiting to read.
+  ChangeDynamicColorTests.test_ChangeDynamicColor_Multiple: esctypes.InternalError: Timeout waiting to read.
+  ChangeDynamicColorTests.test_ChangeDynamicColor_RGB: esctypes.InternalError: Timeout waiting to read.
+  ChangeDynamicColorTests.test_ChangeDynamicColor_RGBI: esctypes.InternalError: Timeout waiting to read.
+  ChangeDynamicColorTests.test_ChangeDynamicColor_TekHVC: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_CIELab: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_CIELuv: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_CIEXYZ: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_CIEuvY: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_CIExyY: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_Hash12: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_Hash3: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_Hash6: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_Hash9: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_Multiple: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_Multiple2: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_RGB: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_RGBI: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_TekHVC: esctypes.InternalError: Timeout waiting to read.
+  DA2Tests.test_DA2_0: esctypes.InternalError: Timeout waiting to read.
+  DA2Tests.test_DA2_NoParameter: esctypes.InternalError: Timeout waiting to read.
+  DATests.test_DA_0: esctypes.InternalError: Timeout waiting to read.
+  DATests.test_DA_NoParameter: esctypes.InternalError: Timeout waiting to read.
+  DCHTests.test_DCH_DeleteAllWithMargins: ab
+  DCHTests.test_DCH_DoesNothingOutsideLeftRightMargin: Actual:
+  DCHTests.test_DCH_RespectsMargins: abde
+  DECALNTests.test_DECALN_ClearsMargins: esctypes.InternalError: Timeout waiting to read.
+  DECALNTests.test_DECALN_MovesCursorHome: esctypes.InternalError: Timeout waiting to read.
+  DECBITests.test_DECBI_Basic: esctypes.InternalError: Timeout waiting to read.
+  DECBITests.test_DECBI_LeftOfMargin: esctypes.InternalError: Timeout waiting to read.
+  DECBITests.test_DECBI_NoWrapOnLeftEdge: esctypes.InternalError: Timeout waiting to read.
+  DECBITests.test_DECBI_Scrolls: uvwxy
+  DECBITests.test_DECBI_WholeScreenScrolls: x
+  DECCARA_RectangleTests.test_DECCARA_SGRZeroResets: Unwanted: [1, 4]
+  DECCARA_RectangleTests.test_DECCARA_attributeSetAndReset: ........
+  DECCARA_RectangleTests.test_DECCARA_basic: ........
+  DECCARA_RectangleTests.test_DECCARA_cursorDoesNotMove: esctypes.InternalError: Timeout waiting to read.
+  DECCARA_RectangleTests.test_DECCARA_defaultArgs: Unwanted: [1]
+  DECCARA_RectangleTests.test_DECCARA_ignoresMargins: ........
+  DECCARA_RectangleTests.test_DECCARA_outsideMarginsInOriginMode: ........
+  DECCARA_RectangleTests.test_DECCARA_overlyLargeSourceClippedToScreenSize: .!
+  DECCARA_RectangleTests.test_DECCARA_respectsOriginMode: ........
+  DECCARA_RectangleTests.test_DECCARA_supportedAttributes: ........
+  DECCARA_RectangleTests.test_DECCARA_unoccupiedCells: !!!!!!!!
+  DECCARA_StreamTests.test_DECCARA_SGRZeroResets: Unwanted: [1, 4]
+  DECCARA_StreamTests.test_DECCARA_attributeSetAndReset: ........
+  DECCARA_StreamTests.test_DECCARA_basic: ........
+  DECCARA_StreamTests.test_DECCARA_cursorDoesNotMove: esctypes.InternalError: Timeout waiting to read.
+  DECCARA_StreamTests.test_DECCARA_defaultArgs: Unwanted: [1]
+  DECCARA_StreamTests.test_DECCARA_ignoresMargins: ........
+  DECCARA_StreamTests.test_DECCARA_outsideMarginsInOriginMode: ........
+  DECCARA_StreamTests.test_DECCARA_overlyLargeSourceClippedToScreenSize: .!
+  DECCARA_StreamTests.test_DECCARA_respectsOriginMode: ........
+  DECCARA_StreamTests.test_DECCARA_supportedAttributes: ........
+  DECCARA_StreamTests.test_DECCARA_unoccupiedCells: ........
+  DECCRATests.test_DECCRA_cursorDoesNotMove: esctypes.InternalError: Timeout waiting to read.
+  DECCRATests.test_DECCRA_defaultValuesInDest: YZ6789!@
+  DECCRATests.test_DECCRA_defaultValuesInSource: YZ6789!@
+  DECCRATests.test_DECCRA_destinationPartiallyOffscreen: Actual:
+  DECCRATests.test_DECCRA_ignoresMargins: YZ6789!@
+  DECCRATests.test_DECCRA_nonOverlappingSourceAndDest: YZ6789!@
+  DECCRATests.test_DECCRA_overlappingSourceAndDest: YZ6789!@
+  DECCRATests.test_DECCRA_overlyLargeSourceClippedToScreenSize: cX
+  DECCRATests.test_DECCRA_respectsOriginMode: YZ6789!@
+  DECDCTests.test_DECDC_CursorWithinTopBottom: ZYXWVUT
+  DECDCTests.test_DECDC_DefaultParam: esctypes.InternalError: Timeout waiting to read.
+  DECDCTests.test_DECDC_DeleteAll: ABCDEFG
+  DECDCTests.test_DECDC_DeleteAllWithLeftRightMargins: ABCDEFG
+  DECDCTests.test_DECDC_DeleteWithLeftRightMargins: ABCDEFG
+  DECDCTests.test_DECDC_ExplicitParam: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DECCKSR: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DECMSR: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DECXCPR: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DSRDECLocatorStatus: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DSRDataIntegrity: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DSRKeyboard: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DSRMultipleSessionStatus: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DSRPrinterPort: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DSRUDKLocked: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_LocatorType: esctypes.InternalError: Timeout waiting to read.
+  DECERATests.test_DECERA_basic: YZ6789!@
+  DECERATests.test_DECERA_cursorDoesNotMove: esctypes.InternalError: Timeout waiting to read.
+  DECERATests.test_DECERA_defaultArgs: 1
+  DECERATests.test_DECERA_ignoresMargins: YZ6789!@
+  DECERATests.test_DECERA_overlyLargeSourceClippedToScreenSize: cd
+  DECERATests.test_DECERA_respectsOriginMode: YZ6789!@
+  DECFITests.test_DECFI_Basic: esctypes.InternalError: Timeout waiting to read.
+  DECFITests.test_DECFI_NoWrapOnRightEdge: esctypes.InternalError: Timeout waiting to read.
+  DECFITests.test_DECFI_RightOfMargin: esctypes.InternalError: Timeout waiting to read.
+  DECFITests.test_DECFI_Scrolls: uvwxy
+  DECFITests.test_DECFI_WholeScreenScrolls: x
+  DECFRATests.test_DECFRA_basic: YZ6789!@
+  DECFRATests.test_DECFRA_cursorDoesNotMove: esctypes.InternalError: Timeout waiting to read.
+  DECFRATests.test_DECFRA_defaultArgs: 1
+  DECFRATests.test_DECFRA_defaultArgsCharacterNone: 1
+  DECFRATests.test_DECFRA_defaultArgsCharacterZero: 1
+  DECFRATests.test_DECFRA_ignoresMargins: YZ6789!@
+  DECFRATests.test_DECFRA_outsideMarginsInOriginMode: YZ6789!@
+  DECFRATests.test_DECFRA_overlyLargeSourceClippedToScreenSize: cd
+  DECFRATests.test_DECFRA_respectsOriginMode: YZ6789!@
+  DECICTests.test_DECIC_CursorWithinTopBottom: ZYXWVUT
+  DECICTests.test_DECIC_DefaultParam: esctypes.InternalError: Timeout waiting to read.
+  DECICTests.test_DECIC_ExplicitParam: esctypes.InternalError: Timeout waiting to read.
+  DECICTests.test_DECIC_ScrollEntirelyOffRightEdge: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  DECICTests.test_DECIC_ScrollOffRightEdge: ABCDEFG
+  DECICTests.test_DECIC_ScrollOffRightMarginInScrollRegion: ABCDEFG
+  DECIDTests.test_DECID_Basic: esctypes.InternalError: Timeout waiting to read.
+  DECRARA_RectangleTests.test_DECRARA_SGRZeroResets: Unwanted: [1, 4]
+  DECRARA_RectangleTests.test_DECRARA_attributeSetAndReset: ........
+  DECRARA_RectangleTests.test_DECRARA_basic: ........
+  DECRARA_RectangleTests.test_DECRARA_cursorDoesNotMove: esctypes.InternalError: Timeout waiting to read.
+  DECRARA_RectangleTests.test_DECRARA_defaultArgs: Unwanted: []
+  DECRARA_RectangleTests.test_DECRARA_ignoresMargins: ........
+  DECRARA_RectangleTests.test_DECRARA_outsideMarginsInOriginMode: ........
+  DECRARA_RectangleTests.test_DECRARA_overlyLargeSourceClippedToScreenSize: .!
+  DECRARA_RectangleTests.test_DECRARA_respectsOriginMode: ........
+  DECRARA_RectangleTests.test_DECRARA_supportedAttributes: ........
+  DECRARA_RectangleTests.test_DECRARA_unoccupiedCells: !!!!!!!!
+  DECRARA_StreamTests.test_DECRARA_SGRZeroResets: Unwanted: [1, 4]
+  DECRARA_StreamTests.test_DECRARA_attributeSetAndReset: ........
+  DECRARA_StreamTests.test_DECRARA_basic: ........
+  DECRARA_StreamTests.test_DECRARA_cursorDoesNotMove: esctypes.InternalError: Timeout waiting to read.
+  DECRARA_StreamTests.test_DECRARA_defaultArgs: Unwanted: []
+  DECRARA_StreamTests.test_DECRARA_ignoresMargins: ........
+  DECRARA_StreamTests.test_DECRARA_outsideMarginsInOriginMode: ........
+  DECRARA_StreamTests.test_DECRARA_overlyLargeSourceClippedToScreenSize: .!
+  DECRARA_StreamTests.test_DECRARA_respectsOriginMode: ........
+  DECRARA_StreamTests.test_DECRARA_supportedAttributes: ........
+  DECRARA_StreamTests.test_DECRARA_unoccupiedCells: ........
+  DECRCTests.test_SaveRestoreCursor_AltVsMain: esctypes.InternalError: Timeout waiting to read.
+  DECRCTests.test_SaveRestoreCursor_Basic: esctypes.InternalError: Timeout waiting to read.
+  DECRCTests.test_SaveRestoreCursor_MoveToHomeWhenNotSaved: esctypes.InternalError: Timeout waiting to read.
+  DECRCTests.test_SaveRestoreCursor_ReverseWrapNotAffected: esctypes.InternalError: Timeout waiting to read.
+  DECRCTests.test_SaveRestoreCursor_WorksInLRM: esctypes.InternalError: Timeout waiting to read.
+  DECRCTests.test_SaveRestoreCursor_Wrap: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_EBM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_FEAM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_FETM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_GATM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_HEM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_IRM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_KAM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_LNM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_MATM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_PUM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_SATM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_SRM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_SRTM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_TSM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_TTM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_ANSI_VEM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECAWM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECBKM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECCKM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECCOLM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECHCCM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECHEBM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECLRMM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECNKM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECNRCM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECOM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECPEX: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECPFF: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECSCLM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECSCNM: esctypes.InternalError: Timeout waiting to read.
+  DECRQMTests.test_DECRQM_DEC_DECTCEM: esctypes.InternalError: Timeout waiting to read.
+  DECRQSSTests.test_DECRQSS_DECSACE: esctypes.InternalError: Timeout waiting to read.
+  DECRQSSTests.test_DECRQSS_DECSASD: esctypes.InternalError: Timeout waiting to read.
+  DECRQSSTests.test_DECRQSS_DECSCA: esctypes.InternalError: Timeout waiting to read.
+  DECRQSSTests.test_DECRQSS_DECSCL: esctypes.InternalError: Timeout waiting to read.
+  DECRQSSTests.test_DECRQSS_DECSCUSR: esctypes.InternalError: Timeout waiting to read.
+  DECRQSSTests.test_DECRQSS_DECSLPP: esctypes.InternalError: Timeout waiting to read.
+  DECRQSSTests.test_DECRQSS_DECSLRM: esctypes.InternalError: Timeout waiting to read.
+  DECRQSSTests.test_DECRQSS_DECSNLS: esctypes.InternalError: Timeout waiting to read.
+  DECRQSSTests.test_DECRQSS_DECSSDT: esctypes.InternalError: Timeout waiting to read.
+  DECRQSSTests.test_DECRQSS_DECSTBM: esctypes.InternalError: Timeout waiting to read.
+  DECRQSSTests.test_DECRQSS_SGR: esctypes.InternalError: Timeout waiting to read.
+  DECSCLTests.test_DECSCL_Level4_SupportsDECSLRMDoesntSupportDECNCSM: 1
+  DECSCLTests.test_DSCSCL_Level2Supports7BitControls: esctypes.InternalError: Timeout waiting to read.
+  DECSCLTests.test_DSCSCL_Level3_SupportsDECRQMDoesntSupportDECSLRM: esctypes.InternalError: Timeout waiting to read.
+  DECSEDTests.test_DECSED_0: a
+  DECSEDTests.test_DECSED_0_Protection: a
+  DECSEDTests.test_DECSED_0_WithScrollRegion: klmno
+  DECSEDTests.test_DECSED_0_WithScrollRegion_Protection: Xlmno
+  DECSEDTests.test_DECSED_1: a
+  DECSEDTests.test_DECSED_1_Protection: aX
+  DECSEDTests.test_DECSED_1_WithScrollRegion: klmno
+  DECSEDTests.test_DECSED_1_WithScrollRegion_Protection: klmno
+  DECSEDTests.test_DECSED_2: a
+  DECSEDTests.test_DECSED_2_Protection: aX
+  DECSEDTests.test_DECSED_2_WithScrollRegion: klmno
+  DECSEDTests.test_DECSED_2_WithScrollRegion_Protection: klmno
+  DECSEDTests.test_DECSED_DECSCA_2: a
+  DECSEDTests.test_DECSED_Default: a
+  DECSEDTests.test_DECSED_Default_Protection: a
+  DECSELTests.test_DECSEL_0: abcdefghij
+  DECSELTests.test_DECSEL_0_Protection: abcdefghiX
+  DECSELTests.test_DECSEL_1: abcdefghij
+  DECSELTests.test_DECSEL_1_Protection: Xbcdefghij
+  DECSELTests.test_DECSEL_2: abcdefghij
+  DECSELTests.test_DECSEL_2_Protection: Xbcdefghij
+  DECSELTests.test_DECSEL_Default: abcdefghij
+  DECSELTests.test_DECSEL_Default_Protection: abcdefghiX
+  DECSELTests.test_DECSEL_IgnoresScrollRegion: abcdefghij
+  DECSELTests.test_DECSEL_IgnoresScrollRegion_Protection: Xbcdefghij
+  DECSERATests.test_DECSERA_basic: YZ6789!@
+  DECSERATests.test_DECSERA_cursorDoesNotMove: esctypes.InternalError: Timeout waiting to read.
+  DECSERATests.test_DECSERA_defaultArgs: 1
+  DECSERATests.test_DECSERA_doesNotRespectISOProtect: ab
+  DECSERATests.test_DECSERA_ignoresMargins: YZ6789!@
+  DECSERATests.test_DECSERA_overlyLargeSourceClippedToScreenSize: cd
+  DECSERATests.test_DECSERA_respectsOriginMode: YZ6789!@
+  DECSETTests.test_DECSET_ALTBUF: esctypes.InternalError: Timeout waiting to read.
+  DECSETTests.test_DECSET_Allow80To132: esctypes.TestFailure: Test failed: expected '132' but got '80'
+  DECSETTests.test_DECSET_DECCOLM: esctypes.TestFailure: Test failed: expected '132' but got '80'
+  DECSETTests.test_DECSET_MoreFix: esctypes.InternalError: Timeout waiting to read.
+  DECSETTests.test_DECSET_OPT_ALTBUF: esctypes.InternalError: Timeout waiting to read.
+  DECSETTests.test_DECSET_OPT_ALTBUF_CURSOR: esctypes.InternalError: Timeout waiting to read.
+  DECSETTests.test_DECSET_SaveRestoreCursor: esctypes.InternalError: Timeout waiting to read.
+  DECSET_DECAWM_Tests.test_DECSET_DECAWM_CursorAtRightMargin: esctypes.InternalError: Timeout waiting to read.
+  DECSET_DECAWM_Tests.test_DECSET_DECAWM_NoLineWrapOnTabWithLeftRightMargin: esctypes.InternalError: Timeout waiting to read.
+  DECSET_DECAWM_Tests.test_DECSET_DECAWM_OffRespectsLeftRightMargin: esctypes.InternalError: Timeout waiting to read.
+  DECSET_DECAWM_Tests.test_DECSET_DECAWM_OnRespectsLeftRightMargin: Actual:
+  DECSET_DECAWM_Tests.test_DECSET_DECAWM_TabDoesNotWrapAround: esctypes.InternalError: Timeout waiting to read.
+  DECSET_DECLRMM_Tests.test_DECSET_DECLRMM: abcd
+  DECSET_DECLRMM_Tests.test_DECSET_DECLRMM_MarginsResetByDECSTR: esctypes.InternalError: Timeout waiting to read.
+  DECSET_DECLRMM_Tests.test_DECSET_DECLRMM_ModeResetByDECSTR: esctypes.InternalError: Timeout waiting to read.
+  DECSET_DECLRMM_Tests.test_DECSET_DECLRMM_SetRight: abcd
+  DECSET_DECOM_Tests.test_DECSET_DECOM: Actual:
+  DECSET_DECOM_Tests.test_DECSET_DECOM_DECRQCRA: Actual:
+  DECSET_RevWrap_Tests.test_DECSET_ResetReverseWraparoundDisablesIt: esctypes.InternalError: Timeout waiting to read.
+  DECSET_RevWrap_Tests.test_DECSET_ReverseWraparoundLastCol_BS: esctypes.InternalError: Timeout waiting to read.
+  DECSET_RevWrap_Tests.test_DECSET_ReverseWraparound_BS: esctypes.InternalError: Timeout waiting to read.
+  DECSET_RevWrap_Tests.test_DECSET_ReverseWraparound_Multi: esctypes.InternalError: Timeout waiting to read.
+  DECSET_RevWrap_Tests.test_DECSET_ReverseWraparound_RequiresDECAWM: esctypes.InternalError: Timeout waiting to read.
+  DECSET_TiteInhibit_Tests.test_SaveRestoreCursor_AltVsMain: esctypes.InternalError: Timeout waiting to read.
+  DECSET_TiteInhibit_Tests.test_SaveRestoreCursor_Basic: esctypes.InternalError: Timeout waiting to read.
+  DECSET_TiteInhibit_Tests.test_SaveRestoreCursor_MoveToHomeWhenNotSaved: esctypes.InternalError: Timeout waiting to read.
+  DECSET_TiteInhibit_Tests.test_SaveRestoreCursor_ReverseWrapNotAffected: esctypes.InternalError: Timeout waiting to read.
+  DECSET_TiteInhibit_Tests.test_SaveRestoreCursor_WorksInLRM: esctypes.InternalError: Timeout waiting to read.
+  DECSET_TiteInhibit_Tests.test_SaveRestoreCursor_Wrap: esctypes.InternalError: Timeout waiting to read.
+  DECSTBMTests.test_DECSTBM_BottomOfZeroIsBottomOfScreen: esctypes.InternalError: Timeout waiting to read.
+  DECSTBMTests.test_DECSTBM_CursorBelowRegionAtBottomTriesToScroll: esctypes.InternalError: Timeout waiting to read.
+  DECSTBMTests.test_DECSTBM_DefaultRestores: esctypes.InternalError: Timeout waiting to read.
+  DECSTBMTests.test_DECSTBM_MaxSizeOfRegionIsPageSize: esctypes.InternalError: Timeout waiting to read.
+  DECSTBMTests.test_DECSTBM_MovsCursorToOrigin: esctypes.InternalError: Timeout waiting to read.
+  DECSTBMTests.test_DECSTBM_ScrollsOnNewline: esctypes.InternalError: Timeout waiting to read.
+  DECSTBMTests.test_DECSTBM_SetTop: esctypes.InternalError: Timeout waiting to read.
+  DECSTRTests.test_DECSTR_CursorStaysPut: esctypes.InternalError: Timeout waiting to read.
+  DECSTRTests.test_DECSTR_DECAWM: esctypes.InternalError: Timeout waiting to read.
+  DECSTRTests.test_DECSTR_DECLRMM: esctypes.InternalError: Timeout waiting to read.
+  DECSTRTests.test_DECSTR_DECSASD: esctypes.InternalError: Timeout waiting to read.
+  DECSTRTests.test_DECSTR_DECSC: esctypes.InternalError: Timeout waiting to read.
+  DECSTRTests.test_DECSTR_DECSCA: X
+  DECSTRTests.test_DECSTR_ReverseWraparound: esctypes.InternalError: Timeout waiting to read.
+  DECSTRTests.test_DECSTR_STBM: esctypes.InternalError: Timeout waiting to read.
+  DLTests.test_DL_ClearOutLeftRightAndTopBottomScrollRegion: abcde
+  DLTests.test_DL_InLeftRightAndTopBottomScrollRegion: pqrst
+  DLTests.test_DL_InLeftRightScrollRegion: uvwxy
+  DLTests.test_DL_OutsideLeftRightAndTopBottomScrollRegion: pqrst
+  DLTests.test_DL_OutsideLeftRightScrollRegion: uvwxy
+  DLTests.test_DL_OutsideScrollRegion: pqrst
+  ECHTests.test_ECH_respectsISOProtection: Actual:
+  EDTests.test_ED_respectsISOProtection: Actual:
+  ELTests.test_EL_respectsISOProtection: Actual:
+  FFTests.test_FF_Basic: esctypes.InternalError: Timeout waiting to read.
+  FFTests.test_FF_MovesDoesNotScrollOutsideLeftRight: esctypes.InternalError: Timeout waiting to read.
+  FFTests.test_FF_Scrolls: esctypes.InternalError: Timeout waiting to read.
+  FFTests.test_FF_ScrollsInTopBottomRegionStartingAbove: esctypes.InternalError: Timeout waiting to read.
+  FFTests.test_FF_ScrollsInTopBottomRegionStartingWithin: esctypes.InternalError: Timeout waiting to read.
+  FFTests.test_FF_StopsAtBottomLineWhenBegunBelowScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  HPATests.test_HPA_DefaultParams: esctypes.InternalError: Timeout waiting to read.
+  HPATests.test_HPA_DoesNotChangeRow: esctypes.InternalError: Timeout waiting to read.
+  HPATests.test_HPA_IgnoresOriginMode: esctypes.InternalError: Timeout waiting to read.
+  HPATests.test_HPA_StopsAtRightEdge: esctypes.InternalError: Timeout waiting to read.
+  HPRTests.test_HPR_DefaultParams: esctypes.InternalError: Timeout waiting to read.
+  HPRTests.test_HPR_DoesNotChangeRow: esctypes.InternalError: Timeout waiting to read.
+  HPRTests.test_HPR_IgnoresOriginMode: Y
+  HPRTests.test_HPR_StopsAtRightEdge: esctypes.InternalError: Timeout waiting to read.
+  HTSTests.test_HTS_Basic: esctypes.InternalError: Timeout waiting to read.
+  HVPTests.test_HVP_ColumnOnly: esctypes.InternalError: Timeout waiting to read.
+  HVPTests.test_HVP_DefaultParams: esctypes.InternalError: Timeout waiting to read.
+  HVPTests.test_HVP_OutOfBoundsParams: esctypes.InternalError: Timeout waiting to read.
+  HVPTests.test_HVP_RespectsOriginMode: esctypes.InternalError: Timeout waiting to read.
+  HVPTests.test_HVP_RowOnly: esctypes.InternalError: Timeout waiting to read.
+  HVPTests.test_HVP_ZeroIsTreatedAsOne: esctypes.InternalError: Timeout waiting to read.
+  ICHTests.test_ICH_DefaultParam: esctypes.InternalError: Timeout waiting to read.
+  ICHTests.test_ICH_ExplicitParam: esctypes.InternalError: Timeout waiting to read.
+  ICHTests.test_ICH_IsNoOpWhenCursorBeginsOutsideScrollRegion: Actual:
+  ICHTests.test_ICH_ScrollOffRightMarginInScrollRegion: ab cdef
+  ILTests.test_IL_AboveScrollRegion: Actual:
+  ILTests.test_IL_RespectsScrollRegion: abcde
+  ILTests.test_IL_RespectsScrollRegion_Over: abcde
+  INDTests.test_IND_Basic: esctypes.InternalError: Timeout waiting to read.
+  INDTests.test_IND_MovesDoesNotScrollOutsideLeftRight: esctypes.InternalError: Timeout waiting to read.
+  INDTests.test_IND_Scrolls: esctypes.InternalError: Timeout waiting to read.
+  INDTests.test_IND_ScrollsInTopBottomRegionStartingAbove: esctypes.InternalError: Timeout waiting to read.
+  INDTests.test_IND_ScrollsInTopBottomRegionStartingWithin: esctypes.InternalError: Timeout waiting to read.
+  INDTests.test_IND_StopsAtBottomLineWhenBegunBelowScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  LFTests.test_LF_Basic: esctypes.InternalError: Timeout waiting to read.
+  LFTests.test_LF_MovesDoesNotScrollOutsideLeftRight: esctypes.InternalError: Timeout waiting to read.
+  LFTests.test_LF_Scrolls: esctypes.InternalError: Timeout waiting to read.
+  LFTests.test_LF_ScrollsInTopBottomRegionStartingAbove: esctypes.InternalError: Timeout waiting to read.
+  LFTests.test_LF_ScrollsInTopBottomRegionStartingWithin: esctypes.InternalError: Timeout waiting to read.
+  LFTests.test_LF_StopsAtBottomLineWhenBegunBelowScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  NELTests.test_NEL_Basic: esctypes.InternalError: Timeout waiting to read.
+  NELTests.test_NEL_MovesDoesNotScrollOutsideLeftRight: esctypes.InternalError: Timeout waiting to read.
+  NELTests.test_NEL_Scrolls: esctypes.InternalError: Timeout waiting to read.
+  NELTests.test_NEL_ScrollsInTopBottomRegionStartingAbove: esctypes.InternalError: Timeout waiting to read.
+  NELTests.test_NEL_ScrollsInTopBottomRegionStartingWithin: esctypes.InternalError: Timeout waiting to read.
+  NELTests.test_NEL_StopsAtBottomLineWhenBegunBelowScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  NonColorSGRTests.test_SGR_Concealed: Unwanted: [28]
+  NonColorSGRTests.test_SGR_DoublyUnderlined: Unwanted: [24]
+  REPTests.test_REP_RespectsLeftRightMargins: aaaa
+  RISTests.test_RIS_CursorToOrigin: esctypes.InternalError: Timeout waiting to read.
+  RISTests.test_RIS_RemoveMargins: esctypes.InternalError: Timeout waiting to read.
+  RISTests.test_RIS_ResetDECCOLM: esctypes.TestFailure: Test failed: expected '132' but got '80'
+  RISTests.test_RIS_ResetTabs: esctypes.InternalError: Timeout waiting to read.
+  RISTests.test_RIS_ResetTitleMode: esctypes.InternalError: Timeout waiting to read.
+  RITests.test_RI_Basic: esctypes.InternalError: Timeout waiting to read.
+  RITests.test_RI_MovesDoesNotScrollOutsideLeftRight: esctypes.InternalError: Timeout waiting to read.
+  RITests.test_RI_Scrolls: esctypes.InternalError: Timeout waiting to read.
+  RITests.test_RI_ScrollsInTopBottomRegionStartingBelow: esctypes.InternalError: Timeout waiting to read.
+  RITests.test_RI_ScrollsInTopBottomRegionStartingWithin: esctypes.InternalError: Timeout waiting to read.
+  RITests.test_RI_StopsAtTopLineWhenBegunAboveScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  ResetColorTests.test_ResetColor_All: esctypes.InternalError: Timeout waiting to read.
+  ResetColorTests.test_ResetColor_Standard: esctypes.InternalError: Timeout waiting to read.
+  ResetSpecialColorTests.test_ResetSpecialColor_Dynamic: esctypes.InternalError: Timeout waiting to read.
+  ResetSpecialColorTests.test_ResetSpecialColor_Multiple: esctypes.InternalError: Timeout waiting to read.
+  ResetSpecialColorTests.test_ResetSpecialColor_Multiple2: esctypes.InternalError: Timeout waiting to read.
+  ResetSpecialColorTests.test_ResetSpecialColor_Single: esctypes.InternalError: Timeout waiting to read.
+  ResetSpecialColorTests.test_ResetSpecialColor_Single2: esctypes.InternalError: Timeout waiting to read.
+  SCORCTests.test_SaveRestoreCursor_AltVsMain: esctypes.InternalError: Timeout waiting to read.
+  SCORCTests.test_SaveRestoreCursor_Basic: esctypes.InternalError: Timeout waiting to read.
+  SCORCTests.test_SaveRestoreCursor_MoveToHomeWhenNotSaved: esctypes.InternalError: Timeout waiting to read.
+  SCORCTests.test_SaveRestoreCursor_ReverseWrapNotAffected: esctypes.InternalError: Timeout waiting to read.
+  SCORCTests.test_SaveRestoreCursor_WorksInLRM: esctypes.InternalError: Timeout waiting to read.
+  SCORCTests.test_SaveRestoreCursor_Wrap: esctypes.InternalError: Timeout waiting to read.
+  SDTests.test_SD_BigScrollLeftRightAndTopBottomScrollRegion: abcde
+  SDTests.test_SD_LeftRightAndTopBottomScrollRegion: abcde
+  SDTests.test_SD_OutsideLeftRightScrollRegion: Actual:
+  SDTests.test_SD_RespectsLeftRightScrollRegion: Actual:
+  SMTests.test_SM_IRM_TruncatesAtRightMargin: abXcdef
+  SMTests.test_SM_LNM: esctypes.InternalError: Timeout waiting to read.
+  SMTests.test_SM_LNM_LR: esctypes.InternalError: Timeout waiting to read.
+  SMTests.test_SM_LNM_TB: esctypes.InternalError: Timeout waiting to read.
+  SUTests.test_SU_BigScrollLeftRightAndTopBottomScrollRegion: abcde
+  SUTests.test_SU_LeftRightAndTopBottomScrollRegion: pqrst
+  SUTests.test_SU_OutsideLeftRightScrollRegion: uvwxy
+  SUTests.test_SU_RespectsLeftRightScrollRegion: uvwxy
+  TBCTests.test_TBC_0: esctypes.InternalError: Timeout waiting to read.
+  TBCTests.test_TBC_3: esctypes.InternalError: Timeout waiting to read.
+  TBCTests.test_TBC_Default: esctypes.InternalError: Timeout waiting to read.
+  TBCTests.test_TBC_NoOp: esctypes.InternalError: Timeout waiting to read.
+  VPATests.test_VPA_DefaultParams: esctypes.InternalError: Timeout waiting to read.
+  VPATests.test_VPA_DoesNotChangeColumn: esctypes.InternalError: Timeout waiting to read.
+  VPATests.test_VPA_IgnoresOriginMode: esctypes.InternalError: Timeout waiting to read.
+  VPATests.test_VPA_StopsAtBottomEdge: esctypes.InternalError: Timeout waiting to read.
+  VPRTests.test_VPR_DefaultParams: esctypes.InternalError: Timeout waiting to read.
+  VPRTests.test_VPR_DoesNotChangeColumn: esctypes.InternalError: Timeout waiting to read.
+  VPRTests.test_VPR_IgnoresOriginMode: Actual:
+  VPRTests.test_VPR_StopsAtBottomEdge: esctypes.InternalError: Timeout waiting to read.
+  VTTests.test_VT_Basic: esctypes.InternalError: Timeout waiting to read.
+  VTTests.test_VT_MovesDoesNotScrollOutsideLeftRight: esctypes.InternalError: Timeout waiting to read.
+  VTTests.test_VT_Scrolls: esctypes.InternalError: Timeout waiting to read.
+  VTTests.test_VT_ScrollsInTopBottomRegionStartingAbove: esctypes.InternalError: Timeout waiting to read.
+  VTTests.test_VT_ScrollsInTopBottomRegionStartingWithin: esctypes.InternalError: Timeout waiting to read.
+  VTTests.test_VT_StopsAtBottomLineWhenBegunBelowScrollRegion: esctypes.InternalError: Timeout waiting to read.
+  XtermSaveTests.test_XtermSave_SaveResetState: esctypes.InternalError: Timeout waiting to read.
+  XtermSaveTests.test_XtermSave_SaveSetState: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_DECSLPP: esctypes.TestFailure: Test failed: expected 'Size(width=90, height=10)' but got 'Size(width=80, height=25)'
+  XtermWinopsTests.test_XtermWinops_Fullscreen: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_IconifyDeiconfiy: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_MaximizeWindow_Horizontally: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_MaximizeWindow_HorizontallyAndVertically: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_MaximizeWindow_Vertically: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_MoveToXY: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_MoveToXY_Defaults: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushIconAndWindow_PopIcon: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushIconAndWindow_PopIconAndWindow: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushIconAndWindow_PopWindow: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushIconThenWindowThenPopBoth: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushIcon_PopIcon: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushMultiplePopMultiple_Icon: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushMultiplePopMultiple_Window: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushWindow_PopWindow: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ReportIconLabel: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ReportWindowLabel: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizeChars_BothParameters: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizeChars_DefaultHeight: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizeChars_DefaultWidth: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizeChars_ZeroHeight: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizeChars_ZeroWidth: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizePixels_BothParameters: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizePixels_OmittedHeight: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizePixels_OmittedWidth: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizePixels_ZeroHeight: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizePixels_ZeroWidth: esctypes.InternalError: Timeout waiting to read.

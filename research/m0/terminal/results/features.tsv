@@ -1,0 +1,20 @@
+probe	alacritty	wezterm	rio	vt100	avt
+DA1 (CSI c)	\e[?6c	\e[?65;4;6;18;22;52c	\e[?62;4;6;22;52c	(none)	(none)
+DA2 (CSI > c)	\e[>0;2600;1c	\e[>1;277;0c	\e[>0;532;1c	(none)	(none)
+XTVERSION (CSI > q)	(none)	\eP>|m0-terminal 0\e\	\eP>|Rio 0.5.32\e\	(none)	(none)
+DSR 6 (CPR) at 5;7	\e[5;7R	\e[5;7R	\e[5;7R	(none)	(none)
+DECRQM ?2004 after set	\e[?2004;1$y	\e[?2004;1$y	\e[?2004;1$y	(none)	(none)
+DECRQM ?2026 (sync output)	\e[?2026;2$y	\e[?2026;2$y	\e[?2026;2$y	(none)	(none)
+DECRQM ?2027 (grapheme clusters)	\e[?2027;0$y	\e[?2027;3$y	\e[?2027;1$y	(none)	(none)
+kitty keyboard: push 1, query	\e[?1u	\e[?1u	\e[?1u	(none)	(none)
+DECRQSS SGR after CSI 1;31m	(none)	\eP0$r\e\	(none)	(none)	(none)
+OSC 10 query (foreground)	\e]10;rgb:0000/0000/0000\a	\e]10;rgb:b2b2/b2b2/b2b2\e\	\e]10;rgb:0000/0000/0000\a	(none)	(none)
+OSC 52 read query	(none)	(none)	(none)	(none)	(none)
+title report (CSI 21 t)	(none)	(none)	(none)	(none)	(none)
+DECRQCRA (screen read-back)	(none)	(none)	(none)	(none)	(none)
+alt screen restores main	MAIN	MAIN	MAIN	MAIN	MAIN
+reflow: x per row after 80->120	row0=100 (100 means reflowed)	row0=100 (100 means reflowed)	row0=100 (100 means reflowed)	row0=80 (100 means reflowed)	row0=100 (100 means reflowed)
+reflow: x per row after ->40	[20, 0, 0, 0] (40,40,20 means reflowed)	[40, 40, 20, 0] (40,40,20 means reflowed)	[20, 0, 0, 0] (40,40,20 means reflowed)	[40, 20, 0, 0] (40,40,20 means reflowed)	[20, 0, 0, 0] (40,40,20 means reflowed)
+modes after 2004h 1002h 1006h	bracketed=true drag=true sgr=true	bracketed=true mouse_grabbed=true	bracketed=true drag=true sgr=true	bracketed=true mouse=ButtonMotion encoding=Sgr	bracketed=true (no mouse mode state)
+damage after X at row 6 col 4	row0 cols0-0 row5 cols3-4	changed visible rows [5] (row granularity, by sequence number)	row0 row5	no damage API; screen diff as bytes: \e[6;4HX	dirty rows [5]
+OSC 8 hyperlink on cell	Some("https://example.invalid/x")	Some("https://example.invalid/x")	Some("https://example.invalid/x")	not stored	not stored

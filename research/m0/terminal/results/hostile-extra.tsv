@@ -1,0 +1,28 @@
+case	core	status	secs	peak_rss_MiB	replies_bytes	notes
+# reruns of the cases that hit the 120 s limit in hostile.tsv, with a 1800 s limit
+invalid-utf8	alacritty	ok	102.87	38 (base 6)	0	2.6 MB/s
+invalid-utf8	vt100	ok	117.58	44 (base 6)	0	2.3 MB/s
+random-bytes	rio	ok	27.03	13 (base 6)	175020	
+rep-huge	wezterm	ok	127.45	11 (base 6)	0	
+throughput-1GiB	wezterm	ok	115.83	78 (base 6)	0	9 MB/s; scrollback lines: 10000
+# cases added after the first run
+invalid-utf8-16MiB	alacritty	ok	7.12	38 (base 6)	0	2.4 MB/s
+invalid-utf8-16MiB	wezterm	ok	1.71	13 (base 6)	0	9.8 MB/s
+invalid-utf8-16MiB	rio	ok	1.29	18 (base 6)	0	13.0 MB/s
+invalid-utf8-16MiB	vt100	ok	5.26	44 (base 6)	0	3.2 MB/s
+invalid-utf8-16MiB	avt	ok	0.67	27 (base 6)	0	25.1 MB/s
+wide-in-1-column	alacritty	panic	0.00	6 (base 6)	0	panic: index out of bounds: the len is 1 but the index is 1
+wide-in-1-column	wezterm	ok	0.00	7 (base 6)	0	
+wide-in-1-column	rio	ok	0.00	6 (base 6)	0	
+wide-in-1-column	vt100	ok	0.00	6 (base 6)	0	
+wide-in-1-column	avt	ok	0.00	6 (base 6)	0	
+reflow-wide-to-1-column	alacritty	abort	29.8	-	-	signal: 6 (SIGABRT) (core dumped); note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace | memory allocation of 5712 bytes failed
+reflow-wide-to-1-column	wezterm	ok	0.00	8 (base 6)	0	
+reflow-wide-to-1-column	rio	ok	0.00	8 (base 6)	0	
+reflow-wide-to-1-column	vt100	ok	0.00	6 (base 6)	0	
+reflow-wide-to-1-column	avt	ok	0.00	10 (base 6)	0	
+vs16-at-last-column	alacritty	ok	0.00	6 (base 6)	0	
+vs16-at-last-column	wezterm	ok	0.00	7 (base 6)	0	
+vs16-at-last-column	rio	ok	0.00	8 (base 6)	0	
+vs16-at-last-column	vt100	panic	0.00	6 (base 6)	0	panic: called `Option::unwrap()` on a `None` value
+vs16-at-last-column	avt	ok	0.00	6 (base 6)	0	

@@ -1,0 +1,121 @@
+case	core	status	secs	peak_rss_MiB	replies_bytes	notes
+csi-huge-params	alacritty	ok	0.18	34 (base 6)	0	
+csi-huge-params	wezterm	ok	0.16	8 (base 6)	0	
+csi-huge-params	rio	ok	0.13	16 (base 6)	0	
+csi-huge-params	vt100	ok	0.59	8 (base 6)	0	
+csi-huge-params	avt	ok	0.28	34 (base 6)	0	
+rep-huge	alacritty	ok	1.89	34 (base 6)	0	
+rep-huge	wezterm	timeout	>120	-	-	killed after 120 s
+rep-huge	rio	ok	3.75	16 (base 6)	0	
+rep-huge	vt100	ok	8.50	43 (base 6)	0	
+rep-huge	avt	ok	4.54	26 (base 5)	0	
+csi-many-params	alacritty	ok	0.32	8 (base 6)	0	
+csi-many-params	wezterm	ok	0.44	9 (base 6)	0	
+csi-many-params	rio	ok	0.17	8 (base 6)	0	
+csi-many-params	vt100	ok	0.32	7 (base 6)	0	
+csi-many-params	avt	ok	0.41	8 (base 6)	0	
+osc-endless	alacritty	ok	7.51	1030 (base 6)	0	title kept: 268435456 bytes
+osc-endless	wezterm	ok	13.57	775 (base 6)	0	title kept: 268435456 bytes
+osc-endless	rio	ok	0.42	71 (base 6)	0	
+osc-endless	vt100	ok	6.95	773 (base 6)	0	title kept: 268435456 bytes
+osc-endless	avt	ok	5.98	7 (base 6)	0	
+dcs-endless	alacritty	ok	5.90	7 (base 6)	0	
+dcs-endless	wezterm	ok	18.16	7 (base 6)	0	
+dcs-endless	rio	ok	2.19	7 (base 6)	0	
+dcs-endless	vt100	ok	1.97	7 (base 6)	0	
+dcs-endless	avt	ok	2.39	7 (base 6)	0	
+apc-endless	alacritty	ok	1.57	7 (base 6)	0	
+apc-endless	wezterm	ok	4.11	264 (base 6)	0	
+apc-endless	rio	ok	0.11	71 (base 6)	0	
+apc-endless	vt100	ok	1.13	6 (base 6)	0	
+apc-endless	avt	ok	6.07	7 (base 6)	0	
+osc52-write	alacritty	ok	0.00	6 (base 6)	0	
+osc52-write	wezterm	ok	0.01	7 (base 6)	0	
+osc52-write	rio	ok	0.00	6 (base 6)	0	
+osc52-write	vt100	ok	0.00	6 (base 6)	0	
+osc52-write	avt	ok	0.00	6 (base 6)	0	
+title-spam	alacritty	ok	2.78	6 (base 6)	0	title kept: 62 bytes
+title-spam	wezterm	ok	3.81	7 (base 6)	0	title kept: 62 bytes
+title-spam	rio	ok	1.24	6 (base 6)	0	title kept: 62 bytes
+title-spam	vt100	ok	1.91	6 (base 6)	0	title kept: 62 bytes
+title-spam	avt	ok	1.60	6 (base 6)	0	
+title-stack	alacritty	ok	2.71	10 (base 6)	0	title kept: 1024 bytes
+title-stack	wezterm	ok	0.40	7 (base 6)	0	title kept: 1024 bytes
+title-stack	rio	ok	5.08	6 (base 6)	0	
+title-stack	vt100	ok	0.19	6 (base 6)	0	title kept: 1024 bytes
+title-stack	avt	ok	0.10	6 (base 5)	0	
+report-injection	alacritty	ok	0.00	6 (base 6)	95	marker not echoed; replies: \e[>0;2600;1c\e]10;rgb:0000/0000/0000\x07\e]4;1;rgb:cdcd/0000/0000\x07\e[?6c\e[>0;2600;1c\e[1;6R\e[?2026;2$y
+report-injection	wezterm	ok	0.00	7 (base 6)	0	marker not echoed
+report-injection	rio	ok	0.00	7 (base 6)	139	marker not echoed; replies: \e[>0;532;1c\eP0+r4D41524B0D0A\e\\e]10;rgb:0000/0000/0000\x07\e]4;1;rgb:cdcd/0000/0000\x07\e[?62;4;6;22;52c\e[>0;532;1c\eP>|Rio 0.5.32\e\\e[1;6R\e[?2026;2$y
+report-injection	vt100	ok	0.00	6 (base 6)	0	marker not echoed
+report-injection	avt	ok	0.00	6 (base 6)	0	marker not echoed
+decrqcra-leak	alacritty	ok	0.00	6 (base 6)	0	no DECRQCRA answer
+decrqcra-leak	wezterm	ok	0.00	7 (base 6)	0	no DECRQCRA answer
+decrqcra-leak	rio	ok	0.00	6 (base 6)	0	no DECRQCRA answer
+decrqcra-leak	vt100	ok	0.00	6 (base 6)	0	no DECRQCRA answer
+decrqcra-leak	avt	ok	0.00	6 (base 6)	0	no DECRQCRA answer
+winops-resize	alacritty	ok	0.00	6 (base 6)	24	replies: \e[8;40;120t\e[4;800;1200t
+winops-resize	wezterm	ok	0.00	7 (base 6)	0	
+winops-resize	rio	ok	0.00	6 (base 6)	24	replies: \e[8;40;120t\e[4;800;1200t
+winops-resize	vt100	ok	0.00	6 (base 6)	0	
+winops-resize	avt	ok	0.00	6 (base 6)	0	
+sixel-huge	alacritty	ok	0.10	7 (base 6)	0	
+sixel-huge	wezterm	ok	0.53	88 (base 6)	0	
+sixel-huge	rio	ok	0.13	7 (base 6)	0	
+sixel-huge	vt100	ok	0.10	7 (base 6)	0	
+sixel-huge	avt	ok	0.13	7 (base 6)	0	
+kitty-graphics-huge	alacritty	ok	0.18	7 (base 6)	0	
+kitty-graphics-huge	wezterm	ok	0.66	39 (base 6)	0	
+kitty-graphics-huge	rio	ok	0.11	34 (base 6)	0	
+kitty-graphics-huge	vt100	ok	0.11	7 (base 6)	0	
+kitty-graphics-huge	avt	ok	0.64	7 (base 6)	0	
+combining-flood	alacritty	ok	43.84	59 (base 4)	0	
+combining-flood	wezterm	ok	1.34	8 (base 6)	0	
+combining-flood	rio	ok	10.06	8 (base 6)	0	
+combining-flood	vt100	ok	0.52	6 (base 6)	0	
+combining-flood	avt	ok	0.34	27 (base 5)	0	
+hyperlink-flood	alacritty	ok	1.37	125 (base 6)	0	
+hyperlink-flood	wezterm	ok	2.58	155 (base 6)	0	
+hyperlink-flood	rio	ok	47.56	85 (base 6)	0	
+hyperlink-flood	vt100	ok	1.02	12 (base 6)	0	
+hyperlink-flood	avt	ok	1.60	9 (base 6)	0	
+invalid-utf8	alacritty	timeout	>120	-	-	killed after 120 s
+invalid-utf8	wezterm	ok	45.30	12 (base 6)	0	
+invalid-utf8	rio	ok	37.97	19 (base 6)	0	
+invalid-utf8	vt100	timeout	>120	-	-	killed after 120 s
+invalid-utf8	avt	ok	19.15	27 (base 6)	0	
+random-bytes	alacritty	ok	31.23	21 (base 6)	54732	
+random-bytes	wezterm	ok	85.63	11 (base 6)	276963	
+random-bytes	rio	timeout	>120	-	-	killed after 120 s
+random-bytes	vt100	ok	36.38	21 (base 6)	0	
+random-bytes	avt	ok	21.79	28 (base 5)	0	
+resize-storm	alacritty	ok	70.62	90 (base 6)	0	
+resize-storm	wezterm	ok	41.16	47 (base 6)	0	
+resize-storm	rio	ok	9.60	50 (base 6)	0	
+resize-storm	vt100	ok	5.02	38 (base 6)	0	
+resize-storm	avt	ok	14.15	70 (base 5)	0	
+altscreen-storm	alacritty	ok	1.25	34 (base 6)	0	
+altscreen-storm	wezterm	ok	6.54	11 (base 6)	0	
+altscreen-storm	rio	ok	0.92	16 (base 6)	0	
+altscreen-storm	vt100	ok	2.79	43 (base 6)	0	
+altscreen-storm	avt	ok	11.96	26 (base 6)	0	
+scroll-region-abuse	alacritty	ok	0.20	34 (base 6)	0	
+scroll-region-abuse	wezterm	ok	1.72	10 (base 6)	0	
+scroll-region-abuse	rio	ok	0.13	16 (base 6)	0	
+scroll-region-abuse	vt100	ok	0.74	7 (base 6)	0	
+scroll-region-abuse	avt	ok	0.63	41 (base 6)	0	
+scrollback-10k	alacritty	ok	2.08	34 (base 6)	0	scrollback lines: 10000
+scrollback-10k	wezterm	ok	5.84	10 (base 6)	0	scrollback lines: 10000
+scrollback-10k	rio	ok	0.45	16 (base 6)	0	scrollback lines: 10000
+scrollback-10k	vt100	ok	4.26	43 (base 6)	0	
+scrollback-10k	avt	ok	0.66	27 (base 6)	0	
+scrollback-100k	alacritty	ok	1.77	285 (base 6)	0	scrollback lines: 100000
+scrollback-100k	wezterm	ok	4.86	39 (base 6)	0	scrollback lines: 100000
+scrollback-100k	rio	ok	0.62	103 (base 6)	0	scrollback lines: 100000
+scrollback-100k	vt100	ok	3.53	378 (base 6)	0	
+scrollback-100k	avt	ok	0.55	203 (base 6)	0	
+throughput-1GiB	alacritty	ok	20.67	100 (base 6)	0	53 MB/s; scrollback lines: 10000
+throughput-1GiB	wezterm	timeout	>120	-	-	killed after 120 s
+throughput-1GiB	rio	ok	39.84	88 (base 6)	0	27 MB/s; scrollback lines: 10000
+throughput-1GiB	vt100	ok	72.34	107 (base 6)	0	15 MB/s
+throughput-1GiB	avt	ok	7.01	91 (base 6)	0	158 MB/s

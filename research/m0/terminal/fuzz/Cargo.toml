@@ -1,0 +1,55 @@
+[package]
+name = "m0-terminal-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+# Standalone, like the parent project.
+[workspace]
+members = ["."]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+m0-terminal = { path = ".." }
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "feed_alacritty"
+path = "fuzz_targets/feed_alacritty.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "feed_wezterm"
+path = "fuzz_targets/feed_wezterm.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "feed_rio"
+path = "fuzz_targets/feed_rio.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "feed_vt100"
+path = "fuzz_targets/feed_vt100.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "feed_avt"
+path = "fuzz_targets/feed_avt.rs"
+test = false
+doc = false
+bench = false

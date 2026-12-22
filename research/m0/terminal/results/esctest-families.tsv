@@ -1,0 +1,6 @@
+family	alacritty	wezterm	rio	vt100	avt	alacritty-cpr-assisted	wezterm-cpr-assisted	rio-cpr-assisted	vt100-cpr-assisted	avt-cpr-assisted
+VT420 editing and protection	6/51	6/51	6/51	16/51	4/51	6/51	6/51	6/51	18/51	6/51
+VT420 rectangle operations	16/83	16/83	16/83	8/83	8/83	16/83	16/83	16/83	16/83	16/83
+core emulation (cursor, erase, scroll, modes, SGR)	200/241	219/241	201/241	71/241	81/241	200/241	219/241	201/241	168/241	214/241
+left/right margins (DECSLRM)	27/86	73/86	27/86	12/86	13/86	27/86	68/86	27/86	31/86	32/86
+reports, colours, window ops	29/135	25/135	23/135	0/135	0/135	29/135	25/135	23/135	1/135	0/135

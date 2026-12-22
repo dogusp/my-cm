@@ -1,0 +1,29 @@
+[package]
+name = "m0-terminal"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+description = "M0 measurement: which terminal emulator core my-cm uses"
+
+# Standalone: not part of the product workspace.
+[workspace]
+# The pinned wezterm checkout under third_party/ is its own workspace; keep its
+# crates out of this one so their `workspace = true` keys resolve there.
+exclude = ["third_party"]
+
+[dependencies]
+alacritty_terminal = "=0.26.0"
+wezterm-term = { path = "third_party/wezterm/term" }
+termwiz = { path = "third_party/wezterm/termwiz" }
+vt100 = "=0.18.1"
+avt = "=0.21.0"
+rio-vt = "=0.5.32"
+libc = "0.2"
+rustix = { version = "1", features = ["pty", "termios", "process", "fs", "event", "time"] }
+
+[dev-dependencies]
+proptest = "1"
+
+[profile.release]
+debug = 1

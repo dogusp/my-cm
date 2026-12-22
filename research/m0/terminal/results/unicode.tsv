@@ -1,0 +1,21 @@
+sample	glibc wcwidth sum	alacritty	wezterm	rio	vt100	avt
+ASCII	3	3 [a][b][c]	3 [a][b][c]	3 [a][b][c]	3 [a][b][c]	3 [a][b][c]
+CJK ideographs	4	4 [U+6F22]·[U+5B57]·	4 [U+6F22]·[U+5B57]·	4 [U+6F22]·[U+5B57]·	4 [U+6F22]·[U+5B57]·	4 [U+6F22]·[U+5B57]·
+Hangul syllable	2	2 [U+D55C]·	2 [U+D55C]·	2 [U+D55C]·	2 [U+D55C]·	2 [U+D55C]·
+Hangul conjoining jamo	2	2 [U+1100+U+1161+U+11A8]·	2 [U+1100+U+1161+U+11A8]·	2 [U+1100+U+1161+U+11A8]·	2 [U+1100+U+1161+U+11A8]·	4 [U+1100]·[U+1161][U+11A8]
+Turkish dotted/dotless i	4	4 [U+0130][U+0131][i][I]	4 [U+0130][U+0131][i][I]	4 [U+0130][U+0131][i][I]	4 [U+0130][U+0131][i][I]	4 [U+0130][U+0131][i][I]
+Turkish letters	10	10 [U+011E][U+011F][U+015E][U+015F][U+00C7][U+00E7][U+00D6][U+00F6][U+00DC][U+00FC]	10 [U+011E][U+011F][U+015E][U+015F][U+00C7][U+00E7][U+00D6][U+00F6][U+00DC][U+00FC]	10 [U+011E][U+011F][U+015E][U+015F][U+00C7][U+00E7][U+00D6][U+00F6][U+00DC][U+00FC]	10 [U+011E][U+011F][U+015E][U+015F][U+00C7][U+00E7][U+00D6][U+00F6][U+00DC][U+00FC]	10 [U+011E][U+011F][U+015E][U+015F][U+00C7][U+00E7][U+00D6][U+00F6][U+00DC][U+00FC]
+i + combining dot above	1	1 [i+U+0307]	1 [i+U+0307]	1 [i+U+0307]	1 [i+U+0307]	2 [i][U+0307]
+e + combining acute	1	1 [e+U+0301]	1 [e+U+0301]	1 [e+U+0301]	1 [e+U+0301]	2 [e][U+0301]
+a + 3 combining marks	1	1 [a+U+0301+U+0308+U+0323]	1 [a+U+0301+U+0308+U+0323]	1 [a+U+0301+U+0308+U+0323]	1 [a+U+0301+U+0308+U+0323]	4 [a][U+0301][U+0308][U+0323]
+emoji (wide)	2	2 [U+1F600]·	2 [U+1F600]·	2 [U+1F600]·	2 [U+1F600]·	2 [U+1F600]·
+emoji ZWJ family	6	6 [U+1F469+U+200D]·[U+1F469+U+200D]·[U+1F467]·	2 [U+1F469+U+200D+U+1F469+U+200D+U+1F467]·	2 [U+1F469+U+200D+U+1F469+U+200D+U+1F467]·	6 [U+1F469+U+200D]·[U+1F469+U+200D]·[U+1F467]·	8 [U+1F469]·[U+200D][U+1F469]·[U+200D][U+1F467]·
+emoji skin tone	4	4 [U+1F44D]·[U+1F3FD]·	2 [U+1F44D+U+1F3FD]·	2 [U+1F44D+U+1F3FD]·	4 [U+1F44D]·[U+1F3FD]·	4 [U+1F44D]·[U+1F3FD]·
+flag (regional indicators)	2	2 [U+1F1F9][U+1F1F7]	2 [U+1F1F9+U+1F1F7]·	2 [U+1F1F9+U+1F1F7]·	2 [U+1F1F9][U+1F1F7]	2 [U+1F1F9][U+1F1F7]
+heart + VS16	1	1 [U+2764+U+FE0F]	1 [U+2764+U+FE0F]	2 [U+2764+U+FE0F]·	2 [U+2764+U+FE0F]·	2 [U+2764][U+FE0F]
+keycap 1	1	1 [1+U+FE0F+U+20E3]	1 [1+U+FE0F+U+20E3]	2 [1+U+FE0F+U+20E3]·	2 [1+U+FE0F+U+20E3]·	3 [1][U+FE0F][U+20E3]
+text-default + VS15	2	2 [U+231A+U+FE0E]·	2 [U+231A+U+FE0E]·	1 [U+231A+U+FE0E]	2 [U+231A+U+FE0E]·	3 [U+231A]·[U+FE0E]
+zero width space	2	2 [a+U+200B][b]	2 [a][b]	2 [a][b]	2 [a+U+200B][b]	3 [a][U+200B][b]
+soft hyphen	3	2 [a+U+00AD][b]	2 [a][b]	3 [a][U+00AD][b]	2 [a+U+00AD][b]	3 [a][U+00AD][b]
+ambiguous (Greek alpha, arrow)	2	2 [U+03B1][U+2192]	2 [U+03B1][U+2192]	2 [U+03B1][U+2192]	2 [U+03B1][U+2192]	2 [U+03B1][U+2192]
+Devanagari conjunct	3	3 [U+0915+U+094D][U+0937][U+093F]	2 [U+0915+U+094D+U+0937+U+093F]·	2 [U+0915+U+094D+U+0937+U+093F]·	3 [U+0915+U+094D][U+0937][U+093F]	4 [U+0915][U+094D][U+0937][U+093F]

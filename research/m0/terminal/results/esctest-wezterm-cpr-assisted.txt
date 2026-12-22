@@ -1,0 +1,271 @@
+core: wezterm (wezterm-term)
+assist_cpr: true
+include: .*
+tests run: 640; jobs: 12; esctest exits: all esctest processes exited 0; any per-test timeout: false
+wall time: 52.5 s; bytes from esctest: 304668
+oracle answers: DECRQCRA 4558, XTREPORTSGR 2111, XTWINOPS-18 784, CPR 338
+total: pass 334 fail 262 known-xterm-bug-fail 36 pass-despite-xterm-bug 8 skipped 0
+
+failing tests:
+  BSTests.test_BS_AfterNoWrappedInlines: esctypes.TestFailure: Test failed: expected 'Point(x=1, y=4)' but got 'Point(x=5, y=3)'
+  BSTests.test_BS_AfterOneWrappedInline: esctypes.TestFailure: Test failed: expected 'Point(x=1, y=6)' but got 'Point(x=9, y=3)'
+  BSTests.test_BS_InitialReverseWraparound: esctypes.TestFailure: Test failed: expected 'Point(x=1, y=2)' but got 'Point(x=80, y=1)'
+  BSTests.test_BS_ReverseWrapGoesToBottom: esctypes.TestFailure: Test failed: expected 'Point(x=80, y=5)' but got 'Point(x=1, y=2)'
+  BSTests.test_BS_ReverseWrapStartingInDoWrapPosition: Xb
+  BSTests.test_BS_ReverseWrapWithLeftRight: esctypes.TestFailure: Test failed: expected 'Point(x=10, y=2)' but got 'Point(x=5, y=3)'
+  BSTests.test_BS_ReversewrapFromLeftEdgeToRightMargin: esctypes.TestFailure: Test failed: expected 'Point(x=10, y=2)' but got 'Point(x=1, y=3)'
+  BSTests.test_BS_WrapsInWraparoundMode: esctypes.TestFailure: Test failed: expected 'Point(x=80, y=2)' but got 'Point(x=1, y=3)'
+  CHATests.test_CHA_RespectsOriginMode: esctypes.TestFailure: Test failed: expected '1' but got '5'
+  CNLTests.test_CNL_StopsAtBottomLineWhenBegunBelowScrollRegion: esctypes.TestFailure: Test failed: expected '1' but got '5'
+  CNLTests.test_CNL_StopsAtBottomMarginInScrollRegion: esctypes.TestFailure: Test failed: expected '1' but got '5'
+  CPLTests.test_CPL_StopsAtTopLineWhenBegunAboveScrollRegion: esctypes.TestFailure: Test failed: expected '1' but got '5'
+  CPLTests.test_CPL_StopsAtTopMarginInScrollRegion: esctypes.TestFailure: Test failed: expected '1' but got '5'
+  CRTests.test_CR_MovesToLeftMarginWhenRightOfLeftMargin: esctypes.TestFailure: Test failed: expected 'Point(x=1, y=1)' but got 'Point(x=5, y=1)'
+  CRTests.test_CR_StaysPutWhenAtLeftMargin: esctypes.TestFailure: Test failed: expected 'Point(x=1, y=1)' but got 'Point(x=5, y=1)'
+  CUBTests.test_CUB_AfterNoWrappedInlines: esctypes.TestFailure: Test failed: expected 'Point(x=1, y=4)' but got 'Point(x=5, y=3)'
+  CUBTests.test_CUB_AfterOneWrappedInline: esctypes.TestFailure: Test failed: expected 'Point(x=1, y=6)' but got 'Point(x=9, y=3)'
+  CUPTests.test_CUP_RespectsOriginMode: esctypes.TestFailure: Test failed: expected '1' but got '5'
+  ChangeColorTests.test_ChangeColor_CIELab: esctypes.TestFailure: Test failed: expected ';0;rgb:6c6c/6767/6767' but got ';0;rgb:0000/0000/0000'
+  ChangeColorTests.test_ChangeColor_CIELuv: esctypes.TestFailure: Test failed: expected ';0;rgb:1616/1414/0e0e' but got ';0;rgb:0000/0000/0000'
+  ChangeColorTests.test_ChangeColor_CIEXYZ: esctypes.TestFailure: Test failed: expected ';0;rgb:ffff/ffff/ffff' but got ';0;rgb:0000/0000/0000'
+  ChangeColorTests.test_ChangeColor_CIEuvY: esctypes.TestFailure: Test failed: expected ';0;rgb:ffff/ffff/ffff' but got ';0;rgb:0000/0000/0000'
+  ChangeColorTests.test_ChangeColor_CIExyY: esctypes.TestFailure: Test failed: expected ';0;rgb:ffff/ffff/ffff' but got ';0;rgb:0000/0000/0000'
+  ChangeColorTests.test_ChangeColor_RGBI: esctypes.TestFailure: Test failed: expected ';0;rgb:ffff/ffff/ffff' but got ';0;rgb:0000/0000/0000'
+  ChangeColorTests.test_ChangeColor_TekHVC: esctypes.TestFailure: Test failed: expected ';0;rgb:1a1a/1313/0f0f' but got ';0;rgb:0000/0000/0000'
+  ChangeDynamicColorTests.test_ChangeDynamicColor_CIELab: esctypes.TestFailure: Test failed: expected ';rgb:6c6c/6767/6767' but got ';rgb:0000/0000/0000'
+  ChangeDynamicColorTests.test_ChangeDynamicColor_CIELuv: esctypes.TestFailure: Test failed: expected ';rgb:1616/1414/0e0e' but got ';rgb:0000/0000/0000'
+  ChangeDynamicColorTests.test_ChangeDynamicColor_CIEXYZ: esctypes.TestFailure: Test failed: expected ';rgb:ffff/ffff/ffff' but got ';rgb:0000/0000/0000'
+  ChangeDynamicColorTests.test_ChangeDynamicColor_CIEuvY: esctypes.TestFailure: Test failed: expected ';rgb:ffff/ffff/ffff' but got ';rgb:0000/0000/0000'
+  ChangeDynamicColorTests.test_ChangeDynamicColor_CIExyY: esctypes.TestFailure: Test failed: expected ';rgb:ffff/ffff/ffff' but got ';rgb:0000/0000/0000'
+  ChangeDynamicColorTests.test_ChangeDynamicColor_RGBI: esctypes.TestFailure: Test failed: expected ';rgb:ffff/ffff/ffff' but got ';rgb:0000/0000/0000'
+  ChangeDynamicColorTests.test_ChangeDynamicColor_TekHVC: esctypes.TestFailure: Test failed: expected ';rgb:1a1a/1313/0f0f' but got ';rgb:0000/0000/0000'
+  ChangeSpecialColorTests.test_ChangeSpecialColor_CIELab: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_CIELuv: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_CIEXYZ: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_CIEuvY: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_CIExyY: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_Hash12: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_Hash3: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_Hash6: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_Hash9: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_Multiple: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_Multiple2: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_RGB: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_RGBI: esctypes.InternalError: Timeout waiting to read.
+  ChangeSpecialColorTests.test_ChangeSpecialColor_TekHVC: esctypes.InternalError: Timeout waiting to read.
+  DA2Tests.test_DA2_0: esctypes.TestFailure: Test failed: expected '64' but got '1'
+  DA2Tests.test_DA2_NoParameter: esctypes.TestFailure: Test failed: expected '64' but got '1'
+  DATests.test_DA_0: esctypes.TestFailure: Test failed: expected '13' but got '6'
+  DATests.test_DA_NoParameter: esctypes.TestFailure: Test failed: expected '13' but got '6'
+  DECBITests.test_DECBI_Basic: esctypes.TestFailure: Test failed: expected 'Point(x=4, y=6)' but got 'Point(x=5, y=6)'
+  DECBITests.test_DECBI_LeftOfMargin: esctypes.TestFailure: Test failed: expected 'Point(x=1, y=1)' but got 'Point(x=2, y=1)'
+  DECBITests.test_DECBI_Scrolls: uvwxy
+  DECBITests.test_DECBI_WholeScreenScrolls: x
+  DECCARA_RectangleTests.test_DECCARA_SGRZeroResets: Unwanted: [1, 4]
+  DECCARA_RectangleTests.test_DECCARA_attributeSetAndReset: ........
+  DECCARA_RectangleTests.test_DECCARA_basic: ........
+  DECCARA_RectangleTests.test_DECCARA_defaultArgs: Unwanted: [1]
+  DECCARA_RectangleTests.test_DECCARA_ignoresMargins: ........
+  DECCARA_RectangleTests.test_DECCARA_outsideMarginsInOriginMode: ........
+  DECCARA_RectangleTests.test_DECCARA_overlyLargeSourceClippedToScreenSize: .!
+  DECCARA_RectangleTests.test_DECCARA_respectsOriginMode: ........
+  DECCARA_RectangleTests.test_DECCARA_supportedAttributes: ........
+  DECCARA_RectangleTests.test_DECCARA_unoccupiedCells: !!!!!!!!
+  DECCARA_StreamTests.test_DECCARA_SGRZeroResets: Unwanted: [1, 4]
+  DECCARA_StreamTests.test_DECCARA_attributeSetAndReset: ........
+  DECCARA_StreamTests.test_DECCARA_basic: ........
+  DECCARA_StreamTests.test_DECCARA_defaultArgs: Unwanted: [1]
+  DECCARA_StreamTests.test_DECCARA_ignoresMargins: ........
+  DECCARA_StreamTests.test_DECCARA_outsideMarginsInOriginMode: ........
+  DECCARA_StreamTests.test_DECCARA_overlyLargeSourceClippedToScreenSize: .!
+  DECCARA_StreamTests.test_DECCARA_respectsOriginMode: ........
+  DECCARA_StreamTests.test_DECCARA_supportedAttributes: ........
+  DECCARA_StreamTests.test_DECCARA_unoccupiedCells: ........
+  DECCRATests.test_DECCRA_defaultValuesInDest: YZ6789!@
+  DECCRATests.test_DECCRA_defaultValuesInSource: YZ6789!@
+  DECCRATests.test_DECCRA_destinationPartiallyOffscreen: Actual:
+  DECCRATests.test_DECCRA_ignoresMargins: YZ6789!@
+  DECCRATests.test_DECCRA_nonOverlappingSourceAndDest: YZ6789!@
+  DECCRATests.test_DECCRA_overlappingSourceAndDest: YZ6789!@
+  DECCRATests.test_DECCRA_overlyLargeSourceClippedToScreenSize: cX
+  DECCRATests.test_DECCRA_respectsOriginMode: YZ6789!@
+  DECDCTests.test_DECDC_CursorWithinTopBottom: ZYXWVUT
+  DECDCTests.test_DECDC_DefaultParam: ABCDEFG
+  DECDCTests.test_DECDC_DeleteAll: ABCDEFG
+  DECDCTests.test_DECDC_DeleteAllWithLeftRightMargins: ABCDEFG
+  DECDCTests.test_DECDC_DeleteWithLeftRightMargins: ABCDEFG
+  DECDCTests.test_DECDC_ExplicitParam: zyxwvut
+  DECDSRTests.test_DECDSR_DECCKSR: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DECMSR: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DECXCPR: esctypes.TestFailure: Test failed: expected '[6, 5]' but got '[6, 5, 1]'
+  DECDSRTests.test_DECDSR_DSRDECLocatorStatus: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DSRDataIntegrity: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DSRKeyboard: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DSRMultipleSessionStatus: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DSRPrinterPort: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_DSRUDKLocked: esctypes.InternalError: Timeout waiting to read.
+  DECDSRTests.test_DECDSR_LocatorType: esctypes.InternalError: Timeout waiting to read.
+  DECERATests.test_DECERA_basic: YZ6789!@
+  DECERATests.test_DECERA_defaultArgs: 1
+  DECERATests.test_DECERA_ignoresMargins: YZ6789!@
+  DECERATests.test_DECERA_overlyLargeSourceClippedToScreenSize: cd
+  DECERATests.test_DECERA_respectsOriginMode: YZ6789!@
+  DECFITests.test_DECFI_Basic: esctypes.TestFailure: Test failed: expected 'Point(x=6, y=6)' but got 'Point(x=5, y=6)'
+  DECFITests.test_DECFI_RightOfMargin: esctypes.TestFailure: Test failed: expected 'Point(x=7, y=1)' but got 'Point(x=6, y=1)'
+  DECFITests.test_DECFI_Scrolls: uvwxy
+  DECFITests.test_DECFI_WholeScreenScrolls: x
+  DECFRATests.test_DECFRA_basic: YZ6789!@
+  DECFRATests.test_DECFRA_defaultArgs: 1
+  DECFRATests.test_DECFRA_defaultArgsCharacterNone: 1
+  DECFRATests.test_DECFRA_defaultArgsCharacterZero: 1
+  DECFRATests.test_DECFRA_ignoresMargins: YZ6789!@
+  DECFRATests.test_DECFRA_outsideMarginsInOriginMode: YZ6789!@
+  DECFRATests.test_DECFRA_overlyLargeSourceClippedToScreenSize: cd
+  DECFRATests.test_DECFRA_respectsOriginMode: YZ6789!@
+  DECICTests.test_DECIC_CursorWithinTopBottom: ZYXWVUT
+  DECICTests.test_DECIC_DefaultParam: ABCDEFG
+  DECICTests.test_DECIC_ExplicitParam: zyxwvut
+  DECICTests.test_DECIC_ScrollEntirelyOffRightEdge: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  DECICTests.test_DECIC_ScrollOffRightEdge: ABCDEFG
+  DECICTests.test_DECIC_ScrollOffRightMarginInScrollRegion: ABCDEFG
+  DECIDTests.test_DECID_Basic: esctypes.InternalError: Timeout waiting to read.
+  DECRARA_RectangleTests.test_DECRARA_SGRZeroResets: Unwanted: [1, 4]
+  DECRARA_RectangleTests.test_DECRARA_attributeSetAndReset: ........
+  DECRARA_RectangleTests.test_DECRARA_basic: ........
+  DECRARA_RectangleTests.test_DECRARA_defaultArgs: Unwanted: []
+  DECRARA_RectangleTests.test_DECRARA_ignoresMargins: ........
+  DECRARA_RectangleTests.test_DECRARA_outsideMarginsInOriginMode: ........
+  DECRARA_RectangleTests.test_DECRARA_overlyLargeSourceClippedToScreenSize: .!
+  DECRARA_RectangleTests.test_DECRARA_respectsOriginMode: ........
+  DECRARA_RectangleTests.test_DECRARA_supportedAttributes: ........
+  DECRARA_RectangleTests.test_DECRARA_unoccupiedCells: !!!!!!!!
+  DECRARA_StreamTests.test_DECRARA_SGRZeroResets: Unwanted: [1, 4]
+  DECRARA_StreamTests.test_DECRARA_attributeSetAndReset: ........
+  DECRARA_StreamTests.test_DECRARA_basic: ........
+  DECRARA_StreamTests.test_DECRARA_defaultArgs: Unwanted: []
+  DECRARA_StreamTests.test_DECRARA_ignoresMargins: ........
+  DECRARA_StreamTests.test_DECRARA_outsideMarginsInOriginMode: ........
+  DECRARA_StreamTests.test_DECRARA_overlyLargeSourceClippedToScreenSize: .!
+  DECRARA_StreamTests.test_DECRARA_respectsOriginMode: ........
+  DECRARA_StreamTests.test_DECRARA_supportedAttributes: ........
+  DECRARA_StreamTests.test_DECRARA_unoccupiedCells: ........
+  DECRQMTests.test_DECRQM_ANSI_EBM: esctypes.TestFailure: Test failed: expected '[19, 4]' but got '[19, 0]'
+  DECRQMTests.test_DECRQM_ANSI_FEAM: esctypes.TestFailure: Test failed: expected '[13, 4]' but got '[13, 0]'
+  DECRQMTests.test_DECRQM_ANSI_FETM: esctypes.TestFailure: Test failed: expected '[14, 4]' but got '[14, 0]'
+  DECRQMTests.test_DECRQM_ANSI_GATM: esctypes.TestFailure: Test failed: expected '[1, 4]' but got '[1, 0]'
+  DECRQMTests.test_DECRQM_ANSI_HEM: esctypes.TestFailure: Test failed: expected '[10, 4]' but got '[10, 0]'
+  DECRQMTests.test_DECRQM_ANSI_KAM: esctypes.TestFailure: Test failed: expected '[2, 2]' but got '[2, 0]'
+  DECRQMTests.test_DECRQM_ANSI_MATM: esctypes.TestFailure: Test failed: expected '[15, 4]' but got '[15, 0]'
+  DECRQMTests.test_DECRQM_ANSI_PUM: esctypes.TestFailure: Test failed: expected '[11, 4]' but got '[11, 0]'
+  DECRQMTests.test_DECRQM_ANSI_SATM: esctypes.TestFailure: Test failed: expected '[17, 4]' but got '[17, 0]'
+  DECRQMTests.test_DECRQM_ANSI_SRM: esctypes.TestFailure: Test failed: expected '[12, 2]' but got '[12, 0]'
+  DECRQMTests.test_DECRQM_ANSI_SRTM: esctypes.TestFailure: Test failed: expected '[5, 4]' but got '[5, 0]'
+  DECRQMTests.test_DECRQM_ANSI_TSM: esctypes.TestFailure: Test failed: expected '[18, 4]' but got '[18, 0]'
+  DECRQMTests.test_DECRQM_ANSI_TTM: esctypes.TestFailure: Test failed: expected '[16, 4]' but got '[16, 0]'
+  DECRQMTests.test_DECRQM_ANSI_VEM: esctypes.TestFailure: Test failed: expected '[7, 4]' but got '[7, 0]'
+  DECRQMTests.test_DECRQM_DEC_DECBKM: esctypes.TestFailure: Test failed: expected '[67, 2]' but got '[67, 0]'
+  DECRQMTests.test_DECRQM_DEC_DECCOLM: esctypes.TestFailure: Test failed: expected '[3, 1]' but got '[3, 2]'
+  DECRQMTests.test_DECRQM_DEC_DECHCCM: esctypes.TestFailure: Test failed: expected '[60, 4]' but got '[60, 0]'
+  DECRQMTests.test_DECRQM_DEC_DECHEBM: esctypes.TestFailure: Test failed: expected '[35, 2]' but got '[35, 0]'
+  DECRQMTests.test_DECRQM_DEC_DECNKM: esctypes.TestFailure: Test failed: expected '[66, 2]' but got '[66, 0]'
+  DECRQMTests.test_DECRQM_DEC_DECNRCM: esctypes.TestFailure: Test failed: expected '[42, 2]' but got '[42, 0]'
+  DECRQMTests.test_DECRQM_DEC_DECPEX: esctypes.TestFailure: Test failed: expected '[19, 2]' but got '[19, 0]'
+  DECRQMTests.test_DECRQM_DEC_DECPFF: esctypes.TestFailure: Test failed: expected '[18, 2]' but got '[18, 0]'
+  DECRQMTests.test_DECRQM_DEC_DECSCLM: esctypes.TestFailure: Test failed: expected '[4, 2]' but got '[4, 0]'
+  DECRQMTests.test_DECRQM_DEC_DECSCNM: esctypes.TestFailure: Test failed: expected '[5, 2]' but got '[5, 0]'
+  DECRQSSTests.test_DECRQSS_DECSACE: esctypes.TestFailure: Test failed: expected '1$r0*x' but got '0$r'
+  DECRQSSTests.test_DECRQSS_DECSASD: esctypes.TestFailure: Test failed: expected '1$r0$}' but got '0$r'
+  DECRQSSTests.test_DECRQSS_DECSCA: esctypes.TestFailure: Test failed: expected '1$r1"q' but got '0$r'
+  DECRQSSTests.test_DECRQSS_DECSCUSR: esctypes.TestFailure: Test failed: expected '1$r4 q' but got '0$r'
+  DECRQSSTests.test_DECRQSS_DECSLPP: esctypes.TestFailure: Test failed: expected '1$r27t' but got '0$r'
+  DECRQSSTests.test_DECRQSS_DECSNLS: esctypes.TestFailure: Test failed: expected '1$r24*|' but got '0$r'
+  DECRQSSTests.test_DECRQSS_DECSSDT: esctypes.TestFailure: Test failed: expected '1$r0$~' but got '0$r'
+  DECRQSSTests.test_DECRQSS_SGR: esctypes.TestFailure: Test failed: expected '1$r0;1m' but got '0$r'
+  DECSCLTests.test_DECSCL_Level2DoesntSupportDECRQM: esctypes.TestFailure: Test failed: expected 'True' but got 'False'
+  DECSCLTests.test_DECSCL_Level5_SupportsDECNCSM: Actual:
+  DECSCLTests.test_DSCSCL_Level3_SupportsDECRQMDoesntSupportDECSLRM: esctypes.TestFailure: Test failed: expected '8' but got '6'
+  DECSEDTests.test_DECSED_0: a
+  DECSEDTests.test_DECSED_0_Protection: a
+  DECSEDTests.test_DECSED_0_WithScrollRegion: klmno
+  DECSEDTests.test_DECSED_0_WithScrollRegion_Protection: Xlmno
+  DECSEDTests.test_DECSED_1: a
+  DECSEDTests.test_DECSED_1_Protection: aX
+  DECSEDTests.test_DECSED_1_WithScrollRegion: klmno
+  DECSEDTests.test_DECSED_1_WithScrollRegion_Protection: klmno
+  DECSEDTests.test_DECSED_2: a
+  DECSEDTests.test_DECSED_2_Protection: aX
+  DECSEDTests.test_DECSED_2_WithScrollRegion: klmno
+  DECSEDTests.test_DECSED_2_WithScrollRegion_Protection: klmno
+  DECSEDTests.test_DECSED_DECSCA_2: a
+  DECSEDTests.test_DECSED_Default: a
+  DECSEDTests.test_DECSED_Default_Protection: a
+  DECSELTests.test_DECSEL_0: abcdefghij
+  DECSELTests.test_DECSEL_0_Protection: abcdefghiX
+  DECSELTests.test_DECSEL_1: abcdefghij
+  DECSELTests.test_DECSEL_1_Protection: Xbcdefghij
+  DECSELTests.test_DECSEL_2: abcdefghij
+  DECSELTests.test_DECSEL_2_Protection: Xbcdefghij
+  DECSELTests.test_DECSEL_Default: abcdefghij
+  DECSELTests.test_DECSEL_Default_Protection: abcdefghiX
+  DECSELTests.test_DECSEL_IgnoresScrollRegion: abcdefghij
+  DECSELTests.test_DECSEL_IgnoresScrollRegion_Protection: Xbcdefghij
+  DECSERATests.test_DECSERA_basic: YZ6789!@
+  DECSERATests.test_DECSERA_defaultArgs: 1
+  DECSERATests.test_DECSERA_doesNotRespectISOProtect: ab
+  DECSERATests.test_DECSERA_ignoresMargins: YZ6789!@
+  DECSERATests.test_DECSERA_overlyLargeSourceClippedToScreenSize: cd
+  DECSERATests.test_DECSERA_respectsOriginMode: YZ6789!@
+  DECSETTests.test_DECSET_Allow80To132: esctypes.TestFailure: Test failed: expected '132' but got '80'
+  DECSETTests.test_DECSET_DECCOLM: esctypes.TestFailure: Test failed: expected '132' but got '80'
+  DECSETTests.test_DECSET_MoreFix: esctypes.TestFailure: Test failed: expected '9' but got '80'
+  DECSET_DECLRMM_Tests.test_DECSET_DECLRMM_SetLeft: abcde
+  DECSET_DECOM_Tests.test_DECSET_DECOM_DECRQCRA: Actual:
+  DECSET_RevWrap_Tests.test_DECSET_ReverseWraparoundLastCol_BS: esctypes.TestFailure: Test failed: expected '80' but got '79'
+  DECSET_RevWrap_Tests.test_DECSET_ReverseWraparound_BS: esctypes.TestFailure: Test failed: expected '80' but got '1'
+  DECSET_RevWrap_Tests.test_DECSET_ReverseWraparound_Multi: esctypes.TestFailure: Test failed: expected '79' but got '1'
+  DECSTRTests.test_DECSTR_DECSCA: X
+  ECHTests.test_ECH_respectsISOProtection: Actual:
+  EDTests.test_ED_respectsISOProtection: Actual:
+  ELTests.test_EL_respectsISOProtection: Actual:
+  HPATests.test_HPA_IgnoresOriginMode: esctypes.TestFailure: Test failed: expected '2' but got '6'
+  HVPTests.test_HVP_RespectsOriginMode: esctypes.TestFailure: Test failed: expected '1' but got '5'
+  NELTests.test_NEL_MovesDoesNotScrollOutsideLeftRight: esctypes.TestFailure: Test failed: expected 'Point(x=1, y=5)' but got 'Point(x=2, y=5)'
+  RISTests.test_RIS_ResetDECCOLM: esctypes.TestFailure: Test failed: expected '132' but got '80'
+  RISTests.test_RIS_ResetTitleMode: esctypes.InternalError: Timeout waiting to read.
+  ResetSpecialColorTests.test_ResetSpecialColor_Dynamic: esctypes.TestFailure: Test failed: expected ';rgb:0000/0000/0000' but got ';rgb:b2b2/b2b2/b2b2'
+  ResetSpecialColorTests.test_ResetSpecialColor_Multiple: esctypes.InternalError: Timeout waiting to read.
+  ResetSpecialColorTests.test_ResetSpecialColor_Multiple2: esctypes.InternalError: Timeout waiting to read.
+  ResetSpecialColorTests.test_ResetSpecialColor_Single: esctypes.InternalError: Timeout waiting to read.
+  ResetSpecialColorTests.test_ResetSpecialColor_Single2: esctypes.InternalError: Timeout waiting to read.
+  SMTests.test_SM_LNM_LR: esctypes.TestFailure: Test failed: expected 'Point(x=10, y=9)' but got 'Point(x=1, y=9)'
+  VPATests.test_VPA_IgnoresOriginMode: esctypes.TestFailure: Test failed: expected '2' but got '7'
+  XtermSaveTests.test_XtermSave_SaveResetState: esctypes.TestFailure: Test failed: expected '80' but got '2'
+  XtermSaveTests.test_XtermSave_SaveSetState: esctypes.TestFailure: Test failed: expected '2' but got '80'
+  XtermWinopsTests.test_XtermWinops_DECSLPP: esctypes.TestFailure: Test failed: expected 'Size(width=90, height=10)' but got 'Size(width=80, height=25)'
+  XtermWinopsTests.test_XtermWinops_Fullscreen: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_IconifyDeiconfiy: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_MaximizeWindow_Horizontally: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_MaximizeWindow_HorizontallyAndVertically: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_MaximizeWindow_Vertically: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_MoveToXY: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_MoveToXY_Defaults: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushIconAndWindow_PopIcon: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushIconAndWindow_PopIconAndWindow: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushIconAndWindow_PopWindow: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushIconThenWindowThenPopBoth: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushIcon_PopIcon: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushMultiplePopMultiple_Icon: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushMultiplePopMultiple_Window: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_PushWindow_PopWindow: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ReportIconLabel: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ReportWindowLabel: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizeChars_BothParameters: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizeChars_DefaultHeight: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizeChars_DefaultWidth: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizeChars_ZeroHeight: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizeChars_ZeroWidth: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizePixels_BothParameters: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizePixels_OmittedHeight: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizePixels_OmittedWidth: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizePixels_ZeroHeight: esctypes.InternalError: Timeout waiting to read.
+  XtermWinopsTests.test_XtermWinops_ResizePixels_ZeroWidth: esctypes.InternalError: Timeout waiting to read.
