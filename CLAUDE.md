@@ -64,7 +64,7 @@ skeleton.
     same green tests again "to be sure", no long fuzz runs or benchmarks for a change that does
     not touch them; a protocol's live tests only when that protocol's code changed;
   - before a commit: `cargo fmt --all --check`, clippy with `-D warnings` and the tests of the
-    changed crates and their dependents, once, by whoever commits;
+    changed crates and their dependents, once, by the lead session, which commits;
   - review: one full review when a part is finished, then one look at the fixes only, no further
     rounds; credential, security, data-loss and crash findings are fixed at once, small ones are
     listed in ROADMAP and closed together before the first release;
@@ -75,27 +75,35 @@ skeleton.
 
   This never drops a test: every change still comes with its own. Report real results only, and
   say which tests ran.
+- **At most five agents, and the lead integrates** (the owner's permanent rule, 2026-12-25). No
+  more than five agents run at the same time, reviewers included. Agents write code and review;
+  they never stage, commit or push. The lead session (the one the owner talks to) does all the
+  integration: it merges the agents' work, settles the shared files (`Cargo.toml`, the lock
+  files, `docs/`), runs the pre-commit checks, commits and pushes. Every agent brief says so, and
+  every agent reports the files it changed.
 - **Work as a team of agents.** Plan the milestone, then hand independent parts to the agents in
-  `.claude/agents/` in parallel: `rust-core`, `protocol-engineer`, `vault`, `platform-integration`
-  for the core, `qml-ui` for the interface after `ux-designer` has decided how it works,
-  `test-engineer` after every change, `code-reviewer` and `security-reviewer` on every diff before it
-  is committed, `release-engineer` for CI and packages. Fix what the reviewers find before
-  committing.
+  `.claude/agents/` in parallel, at most five at once: `rust-core`, `protocol-engineer`, `vault`,
+  `platform-integration` for the core, `qml-ui` for the interface after `ux-designer` has decided
+  how it works, `test-engineer` after every change, `code-reviewer` and `security-reviewer` on
+  every diff before the lead commits it, `release-engineer` for CI and packages. Fix what the
+  reviewers find before committing.
 - **Skills** in `.claude/skills/`: `testing`, `release`, `protocols`, `credential-safety`,
   `untrusted-remote`, `cxx-qt-bridge` and `qml-controls`. Read the relevant one before working in its area.
 - **`main` only**: no feature branches, no worktrees, no agent isolation;
   `.claude/settings.json` denies them and a hook refuses an agent started in a worktree. Agents
-  share one working tree, and each one:
-  - stages only its own files, by path; never `git add -A`, `git add .` or `git commit -a`;
-  - reads `git diff --cached` before every commit;
-  - never runs `git stash`, `reset --hard`, `checkout -- .` or `clean` in the shared tree.
+  share one working tree, and:
+  - an agent touches only the files of its own task, and never runs `git add`, `git commit`,
+    `git push`, `git stash`, `reset --hard`, `checkout -- .` or `clean` in the shared tree;
+  - the lead stages by path only, never `git add -A`, `git add .` or `git commit -a`, and reads
+    `git diff --cached` before every commit.
 - **`.claude/settings.json` and `.claude/hooks/` run code** on the machine of anyone who opens the
   repository in Claude Code: changes to them are reviewed like executable code. Their tests:
   `python3 -I -m unittest discover -s .claude/hooks -p 'test_*.py'`.
 - **Agents always report.** The `SubagentStop` hook (`.claude/hooks/subagent-report.py`) blocks,
   once, an agent that tries to finish without a final report and tells it to write one. Never wait
   idle on an agent: they run in the background while independent work goes on.
-- **Commit to `main` without asking**: the owner's approval for this repository (2026-12-16).
+- **Commit to `main` without asking**: the owner's approval for this repository (2026-12-16),
+  given to the lead session; agents do not commit.
   Small commits, each passing the checks above; no AI attribution trailers in commit messages.
   **Pushing is allowed too** (the owner, 2026-12-22: "commit ve push serbest"), to `main` on
   GitHub, after the checks above and a look at the diff for anything private. CI must stay green.

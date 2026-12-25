@@ -17,7 +17,8 @@ Nothing is "done" until it ran. Report real results, with output when something 
 | Live | real servers in local containers (OpenSSH, xrdp, a VNC server, HashiCorp Vault, OpenBao…) | `MY_CM_LIVE=1 cargo test --workspace -- --ignored --test-threads=1` |
 | App | the window, run and used | `cargo run` on GNOME and KDE Plasma |
 
-Test what changed, not everything (the owner, 2026-12-22). Before every commit:
+Test what changed, not everything (the owner, 2026-12-22). Only the lead session commits (CLAUDE.md,
+2026-12-25); an agent runs the tests of what it changed and reports them. Before every commit:
 `cargo fmt --all --check`, then clippy (`-D warnings`) and `cargo test` for each changed crate and
 each crate that depends on it, with `-p <crate>` (`cargo tree -i <crate> --workspace` lists the
 dependents). A change to `Cargo.toml`, `Cargo.lock` or the workspace lints affects every crate:

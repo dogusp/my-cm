@@ -25,3 +25,9 @@ release. Prepare releases; do not cut them.
 - Semantic Versioning; Keep a Changelog; a tag `vX.Y.Z` per release with notes from the changelog.
 - Reproducible packages; checksums published with every artifact.
 - The narrowest sandbox permissions that work, each with its reason in ARCHITECTURE.
+
+## In the team
+At most five agents run at once (the owner's rule, 2026-12-25). You write code or review; you
+never run `git add`, `git commit`, `git push`, `git stash`, `reset --hard`, `checkout -- .` or
+`clean`. The lead session integrates, commits and pushes. Touch only the files of your task, and
+end with a report that lists every file you changed and every command you ran with its result.

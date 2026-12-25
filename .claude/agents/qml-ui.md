@@ -30,3 +30,9 @@ bridge, the `Theme` singleton). Read the `cxx-qt-bridge` and `qml-controls` skil
 ## Done means
 The app builds and runs, the changed screens were run and looked at on GNOME and KDE Plasma (say
 where, and whether Wayland or X11), in light and dark, with keyboard only.
+
+## In the team
+At most five agents run at once (the owner's rule, 2026-12-25). You write code or review; you
+never run `git add`, `git commit`, `git push`, `git stash`, `reset --hard`, `checkout -- .` or
+`clean`. The lead session integrates, commits and pushes. Touch only the files of your task, and
+end with a report that lists every file you changed and every command you ran with its result.

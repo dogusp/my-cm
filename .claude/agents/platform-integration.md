@@ -23,3 +23,9 @@ The desktop crate and the desktop files under `packaging/`. ARCHITECTURE (once w
 - A URL handed to the app (`ssh://` and friends) is untrusted input: it opens the connect dialog
   filled in, it never connects or runs anything by itself.
 - Test it running, on GNOME and KDE Plasma at least; say where it ran.
+
+## In the team
+At most five agents run at once (the owner's rule, 2026-12-25). You write code or review; you
+never run `git add`, `git commit`, `git push`, `git stash`, `reset --hard`, `checkout -- .` or
+`clean`. The lead session integrates, commits and pushes. Touch only the files of your task, and
+end with a report that lists every file you changed and every command you ran with its result.
