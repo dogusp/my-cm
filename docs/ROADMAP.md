@@ -67,6 +67,12 @@ pre-commit checks; CI may be red until it is finished:
 - **Imports** (`crates/import`, `docs/import-csv.md`, fuzz `import_*`): finished by its agent
   (tests, clippy, 60 s fuzz per format); its one full security review was stopped and is to be
   run again, then fixes, a fix-look, and the import helper role and screen.
+- **Window tests to the on-screen rule** (CLAUDE.md "On the computer's own screen",
+  2026-12-25): `app/tests/lifecycle.rs` forces `QT_QPA_PLATFORM=offscreen` and `app/tests/qml.rs`
+  defaults to it. With `MY_CM_ON_SCREEN=1` they are to run on this computer's screen, in a
+  display of their own shown as a window (a nested `kwin_wayland --wayland-display=…`, never
+  `--virtual`) with a private bus, `HOME` and `XDG_*` folders; offscreen only without the switch
+  (CI). Written first, then run in the next build round.
 - **Next after those**: names once per folder and the SSH host-key fields in crates/model; the
   editor and local state in the app; drawings for the import screen, the approval card's
   states and the connect-time questions, the sign-in and credential-picker screens.

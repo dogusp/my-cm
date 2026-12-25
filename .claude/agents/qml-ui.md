@@ -29,8 +29,11 @@ bridge, the `Theme` singleton). Read the `cxx-qt-bridge` and `qml-controls` skil
 
 ## Done means
 The views, their QML tests and the bridge code are written and read through, and you list what the
-main session's build round must look at when it runs the app: the changed screens on GNOME and KDE
-Plasma, Wayland and X11 where it matters, in light and dark, with keyboard only.
+main session's build round must look at when it runs the app on this computer's screen: the
+changed screens on GNOME and KDE Plasma, Wayland and X11 where it matters, in light and dark,
+with keyboard only. Window tests follow "On the computer's own screen" (CLAUDE.md): never
+offscreen or a hidden display; a display of their own is shown as a window when
+`MY_CM_ON_SCREEN=1` is set, and simulated input goes only into it.
 
 ## In the team: write first, build once (the owner's rule, 2026-12-25; CLAUDE.md)
 - You only write, or review by reading. Never compile or run anything: no `cargo build`, `check`,

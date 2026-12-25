@@ -51,8 +51,10 @@ The app must look and behave the same on every Linux desktop, so it draws its ow
   with the curve renderer, stroked and tinted from `Theme`), so they stay sharp at every scale.
 
 ## Checking
-- QML tests in `app/tests/qml/tst_*.qml` (Qt Quick Test, `cargo test -p my-cm --test qml`):
-  roles, names, keyboard, focus, and what the core decides. `TestDesktop.setDark()` stands in
+- QML tests in `app/tests/qml/tst_*.qml` (Qt Quick Test, `MY_CM_ON_SCREEN=1 cargo test -p my-cm
+  --test qml` on this computer, so their windows show on its screen; hidden only in CI): roles,
+  names, keyboard, focus, and what the core decides. `TestDesktop.setDark()` stands in
   for the desktop's light or dark preference.
-- In the build round the main session runs the app and goes through the changed controls in
-  light and dark, with mouse and with keyboard only, on Wayland and X11.
+- In the build round the main session runs the app on this computer's screen and goes through
+  the changed controls in light and dark, with mouse and with keyboard only, on Wayland and X11,
+  then closes what it opened (the `testing` skill, "Running the app").

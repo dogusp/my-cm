@@ -85,8 +85,8 @@ skeleton.
        warnings in bulk;
      - all tests once, with `--no-fail-fast` (the live tests too when protocol code changed);
        after a mend, run only what failed and what the mend touched;
-     - run the program itself (the `testing` skill: GNOME and KDE, Wayland and X11 where the
-       change needs it).
+     - run the program itself, on this computer's screen ("On the computer's own screen" below;
+       the `testing` skill: GNOME and KDE, Wayland and X11 where the change needs it).
      At the end of a milestone this round also holds every live test, the long runs (10,000
      property cases, long fuzzing) and the GNOME, KDE and X11 runs.
   7. **The main session mends everything that falls in the build itself**, never an agent.
@@ -103,6 +103,28 @@ skeleton.
 
   CI runs the whole suite on every push and is the safety net; a red CI is mended first. Code is
   committed after the build round is green (the commit rules below are unchanged).
+- **On the computer's own screen** (the owner's permanent rule, 2026-12-25). Every test that
+  opens the application, and every run made to look at it, happens on this computer's real
+  screen, where the owner can watch:
+  1. **No hidden display**: no Xvfb, no virtual compositor (`kwin_wayland --virtual`), no
+     headless browser, no `QT_QPA_PLATFORM=offscreen`.
+  2. **A display of the test's own stays isolated but visible**: it runs as a window on the
+     owner's desktop (a nested `kwin_wayland --wayland-display=<the desktop's>` instead of
+     `--virtual`, a rootful Xwayland window, a browser in headed mode). The switch is the
+     environment variable `MY_CM_ON_SCREEN=1`; the main session always sets it on this computer.
+     CI has no screen: without the switch the window tests stay hidden there.
+  3. **Simulated keys and clicks go only into the test's own window or display**, never into the
+     owner's other windows. If that cannot be guaranteed for a test, tell the owner and ask
+     before running it.
+  4. **Made-up data and folders of their own**: never the owner's real accounts, files,
+     passwords or settings (a private `HOME`, `XDG_*` folders and session bus).
+  5. **Before a run that opens many windows**, tell the owner about how many there will be and
+     how long it takes. If they disturb each other or the owner, run fewer at the same time;
+     never skip a test for it.
+  6. **Looking at it is part of the work**: open the changed screens, use them with mouse and
+     keyboard, in light and dark, and tell the owner what was seen and where it ran. Close what
+     was opened when done.
+  7. **Tests without a window** (unit tests, parsers, the database) stay as they are.
 - **Work as a team of agents.** Plan the milestone, then hand independent parts to the agents in
   `.claude/agents/`, at most five at once, the rest queued: `rust-core`, `protocol-engineer`,
   `vault`, `platform-integration` for the core, `qml-ui` for the interface after `ux-designer` has

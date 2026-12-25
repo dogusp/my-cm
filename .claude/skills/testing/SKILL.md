@@ -16,7 +16,7 @@ build round is green, written code is "not built".
 | Property | invariants with random input (`proptest`) | part of `cargo test`; more cases with `PROPTEST_CASES=10000` |
 | Fuzz | parsers of untrusted input (`cargo fuzz`) | `cargo +nightly fuzz run <target> -- -max_total_time=120` |
 | Live | real servers in local containers (OpenSSH, xrdp, a VNC server, HashiCorp Vault, OpenBao…) | `MY_CM_LIVE=1 cargo test --workspace -- --ignored --test-threads=1` |
-| App | the window, run and used | `cargo run` on GNOME and KDE Plasma |
+| App | the window, run and used, on this computer's screen | `MY_CM_ON_SCREEN=1 cargo test -p my-cm`; `cargo run` on GNOME and KDE Plasma |
 
 **Write first, build once** (the owner, 2026-12-25; CLAUDE.md). Agents write the tests with the
 code and never run them, nor anything else that compiles (`cargo fmt` is fine). The build starts
@@ -51,17 +51,32 @@ ran green in the build round (SSH changes run the SSH live tests, not RDP's or V
 - They clean up the containers they start and tolerate leftovers from a crashed run.
 
 ## Running the app
-The main session runs it in the build round, on the owner's Fedora machine, on GNOME and KDE Plasma (Wayland first, X11 when
-the change touches windows or input). Exercise the changed screens with mouse and keyboard, in
-light and dark, and say where it ran. Screenshots go to a scratch folder, not the repository.
+**On the computer's own screen** (the owner's rule, 2026-12-25; CLAUDE.md). Every test that opens
+the application, and every run made to look at it, happens on this computer's real screen where
+the owner can watch: no Xvfb, no `kwin_wayland --virtual`, no headless browser, no
+`QT_QPA_PLATFORM=offscreen`. The main session runs it in the build round, on the owner's Fedora
+machine, on GNOME and KDE Plasma (Wayland first, X11 when the change touches windows or input).
 
-Synthetic input (XTest, `xdotool`, `ydotool`, a virtual keyboard, AT-SPI actions) goes only to a
-display or session of the test's own: a private rootful Xwayland (`Xwayland :9 -rootful`, my-cm
-with `QT_QPA_PLATFORM=xcb DISPLAY=:9`), a nested compositor, or `tools/a11y-session.sh`'s private
-bus. Never to the owner's desktop (`:0`, `$WAYLAND_DISPLAY`, the session bus): the focus there
-is the owner's, and keys sent to it land in whatever window they are working in (2026-12-22, a
-test run sent Delete and Ctrl+Z to one of the owner's windows). Look at screenshots of private
-displays only.
+- **The switch** is `MY_CM_ON_SCREEN=1`, always set on this computer. With it, a test that starts
+  a display of its own runs that display as a window on the owner's desktop: a nested
+  `kwin_wayland --wayland-display=<the desktop's display>` (never `--virtual`), or a rootful
+  Xwayland window (`Xwayland :9 -rootful`, my-cm with `QT_QPA_PLATFORM=xcb DISPLAY=:9`). Without
+  it (CI, which has no screen) the window tests stay hidden.
+- **Simulated input** (XTest, `xdotool`, `ydotool`, a virtual keyboard, AT-SPI actions) goes only
+  into the test's own window or display, or `tools/a11y-session.sh`'s private bus; never into the
+  owner's other windows (`:0`, `$WAYLAND_DISPLAY`, the session bus): the focus there is the
+  owner's, and keys sent to it land in whatever window they are working in (2026-12-22, a test
+  run sent Delete and Ctrl+Z to one of the owner's windows). If a test cannot guarantee that,
+  tell the owner and ask before running it.
+- **Made-up data only**: a private `HOME`, `XDG_*` folders and session bus, made-up connections,
+  vaults and accounts; never the owner's real accounts, files, passwords or settings.
+- **Many windows**: before such a run, tell the owner about how many windows it opens and how long
+  it takes; if they disturb each other or the owner, run fewer at the same time; never skip a
+  test for it.
+- **Look at it**: open the changed screens, use them with mouse and keyboard, in light and dark,
+  and tell the owner what was seen and where it ran (desktop, Wayland or X11). Screenshots go to
+  a scratch folder, not the repository. Close everything that was opened when done.
+- Tests without a window (unit tests, parsers, the database) stay as they are.
 
 ## Never
 Never weaken an assertion or ignore a test to make it pass; fix the cause. Never test against the

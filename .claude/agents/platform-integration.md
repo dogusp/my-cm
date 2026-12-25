@@ -23,7 +23,8 @@ The desktop crate and the desktop files under `packaging/`. ARCHITECTURE (once w
 - A URL handed to the app (`ssh://` and friends) is untrusted input: it opens the connect dialog
   filled in, it never connects or runs anything by itself.
 - Write the tests for it, and say what the main session's build round must run on GNOME and KDE
-  Plasma (at least) to see it working.
+  Plasma (at least) to see it working, on this computer's screen (CLAUDE.md "On the computer's own
+  screen").
 
 ## In the team: write first, build once (the owner's rule, 2026-12-25; CLAUDE.md)
 - You only write, or review by reading. Never compile or run anything: no `cargo build`, `check`,

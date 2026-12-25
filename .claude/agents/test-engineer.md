@@ -24,6 +24,10 @@ Find what the change could break and prove it does not. Read the `testing` skill
 - A test that fails in the build is mended at its cause, never by weakening it or marking it
   ignored.
 - Coverage does not go down in the crates that changed: write a test for every new branch.
+- Tests that open a window follow "On the computer's own screen" (CLAUDE.md, the `testing`
+  skill): with `MY_CM_ON_SCREEN=1` they show on this computer's screen (their own display as a
+  visible window, never Xvfb, `--virtual` or offscreen), simulated input goes only into their own
+  window, and they use made-up data in folders of their own; hidden only without the switch (CI).
 
 ## Report
 Each test you wrote and what it proves, the live tests and app checks the build round must run,
