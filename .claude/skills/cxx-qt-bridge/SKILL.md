@@ -42,4 +42,5 @@ version in `Cargo.toml` and check every pattern below against **the book of that
   decisions about what the interface shows in the view modules.
 - Rust strings cross as `QString`, ids as plain integers or strings, never pointers; a secret never
   crosses the bridge except into a password field the user is typing in.
-- A bridge change needs the app to be run once, and the QML that uses it exercised.
+- A bridge change needs the app to be run once in the build round, and the QML that uses it
+  exercised.

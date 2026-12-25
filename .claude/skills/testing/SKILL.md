@@ -1,11 +1,12 @@
 ---
 name: testing
-description: How my-cm is tested: unit, integration, property and fuzz tests, live tests against containerised test servers (SSH, RDP, VNC), and running the app. Read before claiming anything works and before every commit.
+description: How my-cm is tested: unit, integration, property and fuzz tests, live tests against containerised test servers (SSH, RDP, VNC), and running the app, all in the main session's one build round. Read before writing tests, before claiming anything works and before every commit.
 ---
 
 # Testing
 
-Nothing is "done" until it ran. Report real results, with output when something fails.
+Nothing is "done" until it ran. Report real results, with output when something fails. Until the
+build round is green, written code is "not built".
 
 ## Layers
 | Layer | What | Command |
@@ -17,18 +18,28 @@ Nothing is "done" until it ran. Report real results, with output when something 
 | Live | real servers in local containers (OpenSSH, xrdp, a VNC server, HashiCorp Vault, OpenBao…) | `MY_CM_LIVE=1 cargo test --workspace -- --ignored --test-threads=1` |
 | App | the window, run and used | `cargo run` on GNOME and KDE Plasma |
 
-Test what changed, not everything (the owner, 2026-12-22). Only the lead session commits (CLAUDE.md,
-2026-12-25); an agent runs the tests of what it changed and reports them. Before every commit:
-`cargo fmt --all --check`, then clippy (`-D warnings`) and `cargo test` for each changed crate and
-each crate that depends on it, with `-p <crate>` (`cargo tree -i <crate> --workspace` lists the
-dependents). A change to `Cargo.toml`, `Cargo.lock` or the workspace lints affects every crate:
-then the whole workspace runs. The full `cargo test --workspace` and every live test run in CI
-and locally when a milestone closes. When `.claude/hooks/` changed:
-`python3 -I -m unittest discover -s .claude/hooks -p 'test_*.py'`. Say which tests ran.
+**Write first, build once** (the owner, 2026-12-25; CLAUDE.md). Agents write the tests with the
+code and never run them, nor anything else that compiles (`cargo fmt` is fine). The build starts
+only when the owner says so; then the main session runs, once for everything and never two cargo
+runs in one target folder at a time:
+
+1. `cargo check --workspace --all-targets --keep-going --locked`, mending in bulk, round after
+   round, until no error is left (a crate depending on a broken one shows its errors only in the
+   next round);
+2. `cargo clippy --workspace --all-targets --keep-going --locked -- -D warnings`, mended in bulk;
+3. every test once with `--no-fail-fast` (`cargo test --workspace --locked --no-fail-fast`, the
+   QML tests, the live tests when protocol code changed); after a mend only what failed and what
+   the mend touched;
+4. the app itself (below).
+
+At the end of a milestone the round also holds every live test, the long runs and the GNOME, KDE
+and X11 runs. When `.claude/hooks/` changed:
+`python3 -I -m unittest discover -s .claude/hooks -p 'test_*.py'`. Say which tests ran, and when
+the owner asks how far it is, give the round, the number of errors and what is left, from the log.
 
 ## Live tests
 Live tests are not optional: a change to a protocol is done only after that protocol's live tests
-ran green (SSH changes run the SSH live tests, not RDP's or VNC's).
+ran green in the build round (SSH changes run the SSH live tests, not RDP's or VNC's).
 
 - Marked `#[ignore]` and gated on `MY_CM_LIVE=1`, so public CI and contributors without the
   containers skip them. That is the only skipping there is.
@@ -40,7 +51,7 @@ ran green (SSH changes run the SSH live tests, not RDP's or VNC's).
 - They clean up the containers they start and tolerate leftovers from a crashed run.
 
 ## Running the app
-Build and run it on the owner's Fedora machine, on GNOME and KDE Plasma (Wayland first, X11 when
+The main session runs it in the build round, on the owner's Fedora machine, on GNOME and KDE Plasma (Wayland first, X11 when
 the change touches windows or input). Exercise the changed screens with mouse and keyboard, in
 light and dark, and say where it ran. Screenshots go to a scratch folder, not the repository.
 

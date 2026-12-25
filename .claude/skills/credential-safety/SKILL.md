@@ -45,6 +45,6 @@ with new vectors. The invariants below hold for every part of my-cm, the vault i
   used; crash between every two write steps; feed truncated, tampered, oversized and
   wrong-password vaults; check a child process's argv and environment.
 - Property tests: random sequences of add, edit, delete, lock, unlock and crash keep the vault
-  readable with every committed change. Run with `PROPTEST_CASES=10000` before finishing a vault
-  change.
+  readable with every committed change. The build round runs it with `PROPTEST_CASES=10000`
+  for a vault change.
 - A fuzz target for the vault parser and every import format.

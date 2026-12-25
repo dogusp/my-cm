@@ -54,5 +54,5 @@ The app must look and behave the same on every Linux desktop, so it draws its ow
 - QML tests in `app/tests/qml/tst_*.qml` (Qt Quick Test, `cargo test -p my-cm --test qml`):
   roles, names, keyboard, focus, and what the core decides. `TestDesktop.setDark()` stands in
   for the desktop's light or dark preference.
-- Run the app; go through the changed controls in light and dark, with mouse and with keyboard
-  only, on Wayland and X11.
+- In the build round the main session runs the app and goes through the changed controls in
+  light and dark, with mouse and with keyboard only, on Wayland and X11.

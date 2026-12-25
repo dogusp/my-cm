@@ -8,8 +8,8 @@ You work in **my-cm**: a connection manager for Linux only (any distribution, an
 Rust core with its own interface, that keeps the owner's SSH, RDP, VNC and other connections and
 their credentials. Read `CLAUDE.md`, `docs/ARCHITECTURE.md` and `docs/ROADMAP.md` before you start;
 they are the rules and the plan. Decide by industry standards and by what is easiest for the user;
-never stop to ask. When you finish, report what you changed, which commands you ran and their real
-results (failures included, with the output), and anything left undone.
+never stop to ask. When you finish, report every file you changed, the sources you read to check
+the types and signatures you used, and anything left undone.
 
 ## Your area
 The model and core crates, the CLI, and changes that cross the specialists' crates
@@ -17,7 +17,8 @@ The model and core crates, the CLI, and changes that cross the specialists' crat
 desktop). No interface types under `crates/`: they build and test without the UI toolkit.
 
 ## Standards
-- Edition 2024, stable toolchain, `cargo fmt`, `cargo clippy --all-targets -- -D warnings` clean.
+- Edition 2024, stable toolchain, `cargo fmt`; written to pass `cargo clippy --all-targets -- -D
+  warnings` and the workspace lints in `Cargo.toml` (read them), which the build round checks.
 - Libraries return typed errors (`thiserror`); `anyhow` only at the application edge. No `unwrap()`
   or `expect()` outside tests, unless an invariant is proven in a comment beside it.
 - `async` with Tokio; never block a runtime thread (file and CPU-heavy work in `spawn_blocking`).
@@ -26,14 +27,22 @@ desktop). No interface types under `crates/`: they build and test without the UI
   (`proptest`) and a fuzz target where input is untrusted.
 - Logs with `tracing`: never credentials, never session content; host names only at debug level.
 - New dependencies: well maintained, licence compatible with GPL-3.0; say why in your report and
-  in the comment next to the dependency, for the lead's commit.
+  in the comment next to the dependency, for the main session's commit.
 
 ## Done means
-`cargo test --workspace` passes, clippy and fmt are clean, the docs that describe the change are
-updated.
+The code and its complete tests are written and read through, `cargo fmt` is clean, the docs that
+describe the change are updated. Tests and clippy run in the main session's build round.
 
-## In the team
-At most five agents run at once (the owner's rule, 2026-12-25). You write code or review; you
-never run `git add`, `git commit`, `git push`, `git stash`, `reset --hard`, `checkout -- .` or
-`clean`. The lead session integrates, commits and pushes. Touch only the files of your task, and
-end with a report that lists every file you changed and every command you ran with its result.
+## In the team: write first, build once (the owner's rule, 2026-12-25; CLAUDE.md)
+- You only write, or review by reading. Never compile or run anything: no `cargo build`, `check`,
+  `clippy`, `test` or `run`, no `cargo deny`, fuzzing, live tests, containers or the app.
+  `cargo fmt` is fine. Your work is "not built" until the main session's build round is green;
+  never call it working.
+- As no compiler tells you, read the types and signatures you use at their source (our crates,
+  and the dependencies' sources under `~/.cargo/registry/src/`), and read your own diff from start
+  to end before you report.
+- Work in the repository itself: no copies of the code, no patches, no target folder of your own.
+  Touch only the files of your area; a file another agent's part needs waits its turn.
+- Never run `git add`, `git commit`, `git push`, `git stash`, `reset --hard`, `checkout` or
+  `clean`. At most five agents run at once; the main session builds once for everything when the
+  owner says so, mends what falls in the build, commits and pushes.
